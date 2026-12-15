@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>イベントエディター | RE:CAUSES</title>
+    <link rel="stylesheet" href="editor.css">
+</head>
+<body>
+    <header>
+        <a href="./">タイトルへ戻る</a>
+        <h1>イベントエディター</h1>
+        <details id="plan-menu">
+            <summary>計画書</summary>
+            <div class="actions">
+                <button id="open-plan" type="button">計画書を読み込む</button>
+                <input id="plan-file" type="file" accept=".json,application/json" hidden>
+                <button id="export-plan" class="primary" type="button" disabled>JSONを保存</button>
+                <button id="export-markdown" type="button" disabled>Markdownを保存</button>
+            </div>
+        </details>
+    </header>
+    <main>
+        <div class="selection">
+            <label>主人公 <select id="route"></select></label>
+            <label>ADVパート <select id="scene"></select></label>
+            <p id="status" role="status"></p>
+        </div>
+        <div class="panels">
+            <section class="cuts" aria-labelledby="cuts-heading">
+                <h2 id="cuts-heading">コマ一覧</h2>
+                <ol id="cuts"></ol>
+            </section>
+            <section class="preview" aria-labelledby="preview-heading">
+                <h2 id="preview-heading" class="sr-only">プレビュー</h2>
+                <div id="preview-frame"><canvas id="preview" aria-label="選択中のADVコマ"></canvas></div>
+                <div class="actions">
+                    <button id="previous" type="button" aria-label="前のコマ">前へ</button>
+                    <select id="cut-picker" aria-label="プレビューするコマ"></select>
+                    <button id="next" type="button" aria-label="次のコマ">次へ</button>
+                    <button id="play" type="button" aria-label="ここから再生">再生</button>
+                    <label class="audio-toggle"><input id="audio" type="checkbox"> 音あり</label>
+                </div>
+            </section>
+            <form id="fields" autocomplete="off" aria-labelledby="fields-heading">
+                <h2 id="fields-heading" class="sr-only">コマを調整</h2>
+                <div class="cut-tools">
+                    <details id="cut-tools">
+                        <summary>コマを追加・削除</summary>
+                        <div class="actions">
+                            <button id="insert-before" type="button">前に挿入</button>
+                            <button id="insert-after" type="button">後に挿入</button>
+                            <button id="duplicate" type="button">複製</button>
+                            <button id="delete" type="button">削除</button>
+                            <button id="reset" type="button">このコマを元に戻す</button>
+                        </div>
+                    </details>
+                    <button id="undo" type="button" disabled>元に戻す</button>
+                </div>
+                <div id="tabs" role="tablist" aria-label="編集項目">
+                    <button id="tab-dialogue" type="button" role="tab" aria-controls="panel-dialogue">台詞</button>
+                    <button id="tab-characters" type="button" role="tab" aria-controls="panel-characters">キャラ</button>
+                    <button id="tab-background" type="button" role="tab" aria-controls="panel-background">背景</button>
+                    <button id="tab-item" type="button" role="tab" aria-controls="panel-item">アイテム</button>
+                    <button id="tab-effect" type="button" role="tab" aria-controls="panel-effect">演出</button>
+                    <button id="tab-note" type="button" role="tab" aria-controls="panel-note">メモ</button>
+                </div>
+                <div class="panels-scroll">
+                    <p id="empty-cuts" hidden>コマがありません。「コマを追加・削除」から挿入できます。</p>
+                    <section id="panel-dialogue" role="tabpanel" aria-labelledby="tab-dialogue" class="editor-panel">
+                        <label>話者を選ぶ <select id="speaker-choice"></select></label>
+                        <label>話者名を自由入力 <input id="speaker" type="text"></label>
+                        <p id="speaker-color" class="speaker-color" hidden><ruby><span id="speaker-name"></span><rt id="speaker-ruby"></rt></ruby></p>
+                        <label>台詞 <textarea id="text" rows="3"></textarea></label>
+                    </section>
+                    <section id="panel-characters" role="tabpanel" aria-labelledby="tab-characters" class="editor-panel" hidden>
+                        <label>編集するキャラ <select id="character-slot">
+                            <option value="main-portrait">主立ち絵</option><option value="second-portrait">副立ち絵</option>
+                        </select></label>
+                        <fieldset id="main-portrait"></fieldset>
+                        <fieldset id="second-portrait" hidden></fieldset>
+                    </section>
+                    <section id="panel-background" role="tabpanel" aria-labelledby="tab-background" class="editor-panel" hidden>
+                        <label>背景 <select id="bg"></select></label>
+                        <button id="backgrounds" type="button">背景を画像で選ぶ</button>
+                    </section>
+                    <section id="panel-item" role="tabpanel" aria-labelledby="tab-item" class="editor-panel" hidden>
+                        <label>アイテム画像 <select id="item"></select></label>
+                        <label>表示位置 <select id="itemPosition"></select></label>
+                        <label>大きさ（%） <input id="itemScale" type="number" step="5" min="25" max="150" placeholder="100"></label>
+                        <label class="check"><input id="itemFrame" type="checkbox" checked> 水色の枠を表示</label>
+                    </section>
+                    <section id="panel-effect" role="tabpanel" aria-labelledby="tab-effect" class="editor-panel" hidden>
+                        <button id="play-cut" type="button">このコマの演出を再生</button>
+                        <label>画面・立ち絵の演出 <select id="effect"></select></label>
+                        <div class="field-pair">
+                            <label>長さ（秒） <input id="effectFrames" type="number" min="0.1" max="15" step="0.1"></label>
+                            <label>強さ（%） <input id="effectStrength" type="number" min="0" max="100" step="5" placeholder="100"></label>
+                        </div>
+                        <label>円形切替の次の背景 <select id="maskBg"></select></label>
+                        <label>次のコマ <select id="advanceMode">
+                            <option value="">本編の設定</option><option value="auto">演出後に自動で進む</option><option value="manual">操作で進む</option>
+                        </select></label>
+                        <label class="check"><input id="flyby" type="checkbox"> 柊が箒で飛び去る</label>
+                        <label class="check"><input id="missileTurn" type="checkbox"> ミサイルが反転する</label>
+                        <label>BGM <select id="bgm"></select></label>
+                        <label>効果音 <select id="sound"></select></label>
+                        <label>振動・ビープ音 <select id="se"></select></label>
+                    </section>
+                    <section id="panel-note" role="tabpanel" aria-labelledby="tab-note" class="editor-panel" hidden>
+                        <label>このコマへの申し送り <textarea id="cut-note" rows="3" placeholder="ここをこうしたかった"></textarea></label>
+                        <label>パート全体への申し送り <textarea id="scene-note" rows="3"></textarea></label>
+                    </section>
+                </div>
+            </form>
+        </div>
+    </main>
+    <dialog id="background-dialog" aria-labelledby="background-title">
+        <div class="field-header">
+            <h2 id="background-title">背景を選ぶ</h2>
+            <form method="dialog"><button>閉じる</button></form>
+        </div>
+        <div id="background-gallery"></div>
+    </dialog>
+    <template id="portrait-fields">
+        <legend></legend>
+        <label>立ち絵 <select class="portrait"></select></label>
+        <label>立ち位置 <select class="position">
+            <option value="">本編の配置</option><option value="left">左</option>
+            <option value="center">中央</option><option value="right">右</option>
+        </select></label>
+        <label>表情 <select class="expression"></select></label>
+        <div class="expressions" role="group" aria-label="表情を画像で選ぶ"></div>
+    </template>
+    <script src="js/scenario_igari.js"></script>
+    <script src="js/scenario_mamoru.js"></script>
+    <script src="js/scenario_hiragi.js"></script>
+    <script src="js/scenario_kagami.js"></script>
+    <script src="js/scenario_godai.js"></script>
+    <script src="js/scenario_jingu.js"></script>
+    <script src="js/adv.js"></script>
+    <script type="module" src="js/editor.js"></script>
+</body>
+</html>

@@ -1,11 +1,10 @@
-const VER_MAIN = "0.9.13"; // バージョン更新（ステージ6 'zonbi' の3D背景駆動ロジックをメインループに登録）
-
-import { VER_CONFIG, imagesToPreload, imagesToPreload3D } from './config.js';
-import { VER_AUDIO, soundManager } from './audio.js';
+import { GAME_VERSION, combatImages, fighterImages, imagesToPreload3D } from './config.js';
+import { soundManager } from './audio.js';
 import * as ui from './ui.js';
-import * as st from './soundtrack.js'; 
+import * as st from './soundtrack.js';
+import './player_hiragi.js';
 
-window.VER_MAIN = VER_MAIN;
+window.VER_MAIN = GAME_VERSION;
 
 window.soundManager = soundManager; 
 
@@ -38,6 +37,9 @@ let stgManager = null;
 let bgManager3D = null;
 let dpr = window.devicePixelRatio || 1;
 let gameLoopId;
+let backgroundReady;
+let stageRequest = 0;
+let stageGuideSeen = false;
 
 let lastFrameTime = performance.now();
 const TARGET_FPS = 60;
@@ -57,6 +59,7 @@ window.changeScreen = function(screenId) {
         }
     }
     ui.updateGameUI(gameState, selectedCharId, stgManager);
+    if (screenId === 'char-select-screen') warmSelectedRoute();
     if (screenId === 'title-screen' || screenId === 'char-select-screen') {
         soundManager.stopBGM();
         soundManager.playBGM('title'); 
@@ -74,7 +77,11 @@ window.closeSoundtrack = function() {
     window.changeScreen('title-screen');
 };
 
-window.goToStageSelect = function() { 
+window.confirmCharacter = function() {
+    if (selectedCharId === 'hiragi') {
+        void window.startGame(1);
+        return;
+    }
     ui.initStageListTexts(selectedCharId);
     window.changeScreen('stage-select-screen'); 
 };
@@ -92,15 +99,12 @@ window.skipADV = function() {
     advManager.isActive = false;
     
     if (gameState === 'ADV' || gameState === 'PRE_STG_DIALOGUE') {
-        gameState = 'STAGE_START_TEXT';
-        transitionTimer = 90;
         if (!stgManager) {
-            const safeChars = getGlobal('characters', []);
-            const safeScenarios = getGlobal('scenarios', {});
-            const charScenario = safeScenarios[selectedCharId];
-            const stgId = (charScenario && charScenario[currentStage] && charScenario[currentStage].stgId) ? charScenario[currentStage].stgId : 'kagami';
-            stgManager = new STGManager(canvas, safeChars.find(c => c.id === selectedCharId), stgId);
+            const charData = getGlobal('characters', []).find(c => c.id === selectedCharId);
+            const stage = getGlobal('scenarios', {})[selectedCharId]?.[currentStage];
+            stgManager = new STGManager(canvas, charData, stage?.stgId || 'kagami');
         }
+        beginStageCombat();
     } else if (gameState === 'POST_STG_DIALOGUE' || gameState === 'ENDING_DIALOGUE') {
         gameState = 'STAGE_CLEAR_TEXT';
         transitionTimer = 90;
@@ -113,28 +117,97 @@ window.skipADV = function() {
     if (skipBtn) skipBtn.classList.add('hidden');
 };
 
-window.startGame = function(stageNum) {
-    if (!isPreloadCompleted) {
-        ui.setStageListLoading();
-        pendingStageStart = stageNum;
+function collectSceneImages(value) {
+    if (typeof value === 'string') return /\.webp$/i.test(value) ? [value] : [];
+    if (!value || typeof value !== 'object') return [];
+    return Object.values(value).flatMap(collectSceneImages);
+}
+
+function prepareStage(charId, stageNum) {
+    const route = getGlobal('scenarios', {})[charId];
+    const stage = route?.[stageNum];
+    if (!stage) return Promise.resolve();
+    return advManager.loadImages([
+        'baku01.webp',
+        ...(fighterImages[charId] || []),
+        ...(combatImages[stage.stgId || 'kagami'] || []),
+        ...collectSceneImages(stage),
+        ...(stageNum === 1 ? collectSceneImages([route.opening, route.kagami_arrival]) : [])
+    ]);
+}
+
+function warmSelectedRoute() {
+    const route = getGlobal('scenarios', {})[selectedCharId];
+    const demoImages = selectedCharId === 'igari' ? ['igari_jiki.webp']
+        : selectedCharId === 'mamoru' ? ['jikishi.webp', 'sans.webp', 'shiki.webp']
+        : selectedCharId === 'hiragi' ? fighterImages.hiragi : [];
+    void advManager.loadImages([...demoImages, ...collectSceneImages(route?.opening)]);
+}
+
+function prepareBackground() {
+    if (typeof THREE === 'undefined') return Promise.resolve();
+    if (!backgroundReady) {
+        backgroundReady = new Promise(resolve => {
+            const manager = new BGManager3D('bgCanvas');
+            manager.preload(imagesToPreload3D, () => {
+                try {
+                    manager.init();
+                    bgManager3D = manager;
+                    window.bgManager3D = manager;
+                } catch (error) {
+                    window._bgManagerInstance = null;
+                    manager.canvas.hidden = true;
+                    console.warn('3D背景を初期化できませんでした。', error);
+                }
+                resolve();
+            });
+        });
+    }
+    return backgroundReady;
+}
+
+window.startGame = async function(stageNum) {
+    const request = ++stageRequest;
+    const loadingBack = document.getElementById('loading-back');
+    loadingBack.textContent = selectedCharId === 'hiragi'
+        ? 'キャラクター選択に戻る'
+        : 'ステージ選択に戻る';
+    gameState = 'LOADING';
+    window.changeScreen('loading-screen');
+    loadingBack.focus();
+    await Promise.all([prepareStage(selectedCharId, stageNum), prepareBackground()]);
+    if (request !== stageRequest) return;
+    if (selectedCharId === 'hiragi' && !getGlobal('scenarios', {}).hiragi?.[stageNum]?.stgId) {
+        gameState = 'UI';
+        window.changeScreen('char-select-screen');
         return;
     }
+    if (selectedCharId === 'hiragi') bgManager3D?.prepareHiragiCity(advManager.assets);
     executeStart(stageNum);
 };
 
-// --- 初期化 ---
-let isPreloadCompleted = false;
-let pendingStageStart = null;
+function beginStageCombat() {
+    const skip = document.getElementById('skip-btn');
+    skip.classList.add('hidden');
+    if (currentStage === 1 && !stageGuideSeen) {
+        gameState = 'STAGE_GUIDE';
+        document.getElementById('stage-guide-bomb').hidden = !['igari', 'mamoru', 'hiragi'].includes(selectedCharId);
+        window.changeScreen('stage-guide-screen');
+        document.getElementById('stage-guide-start').focus();
+        return;
+    }
+    gameState = 'STAGE_START_TEXT';
+    transitionTimer = 90;
+}
 
-async function init() {
+function init() {
     const safeChars = getGlobal('characters', []);
     
     ui.initCharSelect(safeChars, selectedCharId, (id) => {
         selectedCharId = id;
         window.selectedCharId = id; 
-        if (isPreloadCompleted) {
-            ui.updatePreview(safeChars, selectedCharId);
-        }
+        ui.updatePreview(safeChars, selectedCharId);
+        warmSelectedRoute();
     });
     
     ui.createBombButton(() => {
@@ -147,115 +220,25 @@ async function init() {
 
     st.initSoundtrack();
     
-    ui.showVersions({
-        main: VER_MAIN, config: VER_CONFIG, audio: VER_AUDIO, ui: ui.VER_UI, soundtrack: st.VER_SOUNDTRACK
-    });
+    ui.showGameVersion(GAME_VERSION);
     
     resizeCanvas();
 
-    const titleScreen = document.getElementById('title-screen');
-    let startButton = null;
-    let originalBtnHTML = "";
-    let originalBtnColor = "";
-    let originalBtnBorder = "";
-
-    if (titleScreen) {
-        titleScreen.style.pointerEvents = 'none'; 
-        
-        const elements = titleScreen.querySelectorAll('button, div, span');
-        for (let el of elements) {
-            if (el.innerText && el.innerText.trim() === 'START GAME') {
-                startButton = el;
-                break;
-            }
-        }
-
-        if (startButton) {
-            originalBtnHTML = startButton.innerHTML;
-            originalBtnColor = startButton.style.color;
-            originalBtnBorder = startButton.style.borderColor;
-            ui.showLoadingUI(startButton);
-        }
-    }
-
-    const totalItems = (imagesToPreload ? imagesToPreload.length : 0) + (imagesToPreload3D ? imagesToPreload3D.length : 0);
-    let loadedItems = 0;
-
-    const updateProgress = (src) => {
-        loadedItems++;
-        let percent = Math.floor((loadedItems / totalItems) * 100);
-        if (percent > 100) percent = 100;
-        ui.updateLoadingUI(percent, src);
-    };
-
-    const cachePromises = [];
-
-    if (imagesToPreload) {
-        imagesToPreload.forEach(src => {
-            cachePromises.push(new Promise(resolve => {
-                const img = new Image();
-                img.onload = img.onerror = () => {
-                    updateProgress(src);
-                    resolve();
-                };
-                img.src = `img/${src}`;
-            }));
-        });
-    }
-
-    if (imagesToPreload3D && typeof THREE !== 'undefined') {
-        const textureLoader = new THREE.TextureLoader();
-        imagesToPreload3D.forEach(cfg => {
-            const src = typeof cfg === 'string' ? cfg : cfg.src;
-            cachePromises.push(new Promise(resolve => {
-                textureLoader.load(`img/${src}`, () => {
-                    updateProgress(src);
-                    resolve();
-                }, undefined, () => {
-                    updateProgress(src);
-                    resolve();
-                });
-            }));
-        });
-    }
-
-    if (cachePromises.length > 0) {
-        await Promise.all(cachePromises);
-    }
-    
-    ui.updateLoadingUI(100, "Complete!");
-
-    await Promise.all([
-        new Promise(res => advManager.preload(imagesToPreload, res)),
-        new Promise(res => {
-            bgManager3D = new BGManager3D('bgCanvas');
-            window.bgManager3D = bgManager3D;
-            bgManager3D.preload(imagesToPreload3D, res);
-        })
-    ]);
-
-    bgManager3D.init(); 
     soundManager.init();
-    isPreloadCompleted = true;
-    
-    if (titleScreen) {
-        titleScreen.style.pointerEvents = 'auto';
-        if (startButton) {
-            startButton.innerHTML = originalBtnHTML;
-            startButton.style.color = originalBtnColor;
-            startButton.style.borderColor = originalBtnBorder;
-            startButton.style.pointerEvents = 'auto';
-            startButton.style.cursor = 'pointer';
-        }
-    }
-
     ui.updatePreview(safeChars, selectedCharId);
     ui.initStageListTexts(selectedCharId);
     soundManager.playBGM('title');
 
-    if (pendingStageStart !== null) {
-        executeStart(pendingStageStart);
-    }
+    document.getElementById('loading-back').addEventListener('click', () => {
+        stageRequest++;
+        gameState = 'UI';
+        window.changeScreen(selectedCharId === 'hiragi' ? 'char-select-screen' : 'stage-select-screen');
+    });
+    document.getElementById('stage-guide-start').addEventListener('click', () => {
+        stageGuideSeen = true;
+        beginStageCombat();
+        window.changeScreen('');
+    });
 }
 
 function resizeCanvas() {
@@ -278,12 +261,14 @@ function resizeCanvas() {
 }
 
 function executeStart(stageNum) {
+    gameState = 'UI';
     window.changeScreen(''); 
     const skipBtn = document.getElementById('skip-btn');
     if (skipBtn) skipBtn.classList.remove('hidden');
 
     currentStage = stageNum;
-    window.currentStage = currentStage; 
+    window.currentStage = currentStage;
+    bgManager3D?.setStage(stageNum);
 
     stgManager = null;
 
@@ -319,9 +304,7 @@ function executeStart(stageNum) {
                     
                     gameState = 'PRE_STG_DIALOGUE';
                     advManager.start(charScenario[currentStage].pre_stg || [], () => {
-                        gameState = 'STAGE_START_TEXT';
-                        transitionTimer = 90;
-                        if (skipBtn) skipBtn.classList.add('hidden');
+                        beginStageCombat();
                     });
                 });
             });
@@ -346,9 +329,7 @@ function executeStart(stageNum) {
             gameState = 'PRE_STG_DIALOGUE';
             if (skipBtn) skipBtn.classList.remove('hidden');
             advManager.start(stageData.pre_stg || [], () => {
-                gameState = 'STAGE_START_TEXT';
-                transitionTimer = 90;
-                if (skipBtn) skipBtn.classList.add('hidden');
+                beginStageCombat();
             });
         });
         cancelAnimationFrame(gameLoopId);
@@ -360,6 +341,19 @@ function executeStart(stageNum) {
 // --- 入力制御 ---
 let activeTouchId = null; 
 let touchX = 0, touchY = 0, isTouching = false;
+
+canvas.addEventListener('click', () => {
+    if (selectedCharId === 'hiragi' && ['ADV', 'PRE_STG_DIALOGUE', 'MID_STG_ADV', 'POST_STG_DIALOGUE'].includes(gameState)) {
+        advManager.next();
+    }
+});
+
+canvas.addEventListener('pointermove', e => {
+    if (selectedCharId !== 'hiragi' || e.pointerType !== 'mouse' || gameState !== 'STG_PLAY') return;
+    const rect = canvas.getBoundingClientRect();
+    stgManager.player.x = e.clientX - rect.left;
+    stgManager.player.y = e.clientY - rect.top;
+});
 
 canvas.addEventListener('touchstart', e => {
     e.preventDefault();
@@ -434,6 +428,7 @@ function handleStgEnter() {
         gameState = 'STG_PLAY';
         const bgmKey = `stage_${stgManager.stgId}`;
         soundManager.playBGM(bgmKey);
+        void prepareStage(selectedCharId, currentStage + 1);
     }
 }
 
@@ -525,28 +520,11 @@ function handleTransitionFade() {
         currentStage++;
         window.currentStage = currentStage; 
 
-        const safeChars = getGlobal('characters', []);
         const safeScenarios = getGlobal('scenarios', {});
         const charScenario = safeScenarios[selectedCharId];
         
-        if (charScenario && charScenario[currentStage]) {
-            const stageData = charScenario[currentStage];
-            const stgId = stageData.stgId || 'kagami';
-            stgManager = new STGManager(canvas, safeChars.find(c => c.id === selectedCharId), stgId);
-            
-            gameState = 'ADV';
-            const skipBtn = document.getElementById('skip-btn');
-            if (skipBtn) skipBtn.classList.remove('hidden');
-            
-            advManager.start(stageData.adv || [], () => {
-                gameState = 'PRE_STG_DIALOGUE';
-                if (skipBtn) skipBtn.classList.remove('hidden');
-                advManager.start(stageData.pre_stg || [], () => {
-                    gameState = 'STAGE_START_TEXT';
-                    transitionTimer = 90;
-                    if (skipBtn) skipBtn.classList.add('hidden');
-                });
-            });
+        if (charScenario?.[currentStage]) {
+            void window.startGame(currentStage);
         } else {
             gameState = 'UI';
             stgManager = null; 
@@ -554,7 +532,9 @@ function handleTransitionFade() {
             
             const resTitle = document.getElementById('result-title');
             if (resTitle) {
-                resTitle.innerHTML = "ALL CLEAR!<br><br><span style='font-size:0.5em;color:#fff;'>制作 komarinet<br>thank you for playing</span>";
+                resTitle.innerHTML = selectedCharId === 'hiragi'
+                    ? "STAGE 1 CLEAR!<br><span style='font-size:0.5em;color:#fff;'>つづく</span>"
+                    : "ALL CLEAR!<br><br><span style='font-size:0.5em;color:#fff;'>制作 komarinet<br>thank you for playing</span>";
                 resTitle.style.color = "#00ffff";
             }
             if (ui.resetResultButtons) ui.resetResultButtons(); 

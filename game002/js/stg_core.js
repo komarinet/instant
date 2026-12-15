@@ -63,7 +63,8 @@ class Enemy {
         
         if (this.config.transformEnemy) this.config.transformEnemy(this, ctx);
 
-        if (img && img.naturalWidth > 0) {
+        const customVisual = this.config.drawEnemy?.(this, ctx);
+        if (!customVisual && img && img.naturalWidth > 0) {
             const ar = img.width / img.height; let dW, dH;
             if (ar > 1) { dW = this.size * 2; dH = dW / ar; } else { dH = this.size * 2; dW = dH * ar; }
             
@@ -91,16 +92,17 @@ class Enemy {
             } else {
                 ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 10; ctx.drawImage(img, -dW/2, -dH/2, dW, dH);
             }
-        } else { 
+        } else if (!customVisual) {
             ctx.fillStyle = this.isBoss ? '#ff00ff' : '#00ffff'; 
             ctx.beginPath(); ctx.arc(0, 0, this.size, 0, Math.PI * 2); ctx.fill(); 
         }
 
-        if (this.isBoss && this.hp > 0 && !this.isDying) {
+        if (this.isBoss && this.hp > 0 && !this.isDying && !this.isEmerging) {
             const bW = this.size * 1.5, bH = 10;
-            ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(-bW/2, -this.size-20, bW, bH);
-            ctx.fillStyle = '#ff3366'; ctx.fillRect(-bW/2, -this.size-20, bW*(Math.max(0, this.hp)/this.maxHp), bH);
-            ctx.strokeStyle = '#fff'; ctx.strokeRect(-bW/2, -this.size-20, bW, bH);
+            const barY = this.hpBarY ?? -this.size - 20;
+            ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(-bW/2, barY, bW, bH);
+            ctx.fillStyle = '#ff3366'; ctx.fillRect(-bW/2, barY, bW*(Math.max(0, this.hp)/this.maxHp), bH);
+            ctx.strokeStyle = '#fff'; ctx.strokeRect(-bW/2, barY, bW, bH);
         }
         ctx.restore();
     }
@@ -169,9 +171,12 @@ class STGManager {
             return 'PLAYING'; 
         }
 
-        this.frame++; this.stageTimer++;
+        this.frame++;
+        if (!this.freezeEnemies) this.stageTimer++;
         
-        this.player.update(canvas); 
+        this.player.update(canvas);
+        const cutIn = this.isBombCutIn;
+        const protectPlayer = this.freezeEnemies || cutIn;
         
         if (!this.player.isEntering) {
             if (this.player.fireTimer === undefined) this.player.fireTimer = 0;
@@ -206,8 +211,8 @@ class STGManager {
             }
         }
         
-        if(this.config.updateBackground) this.config.updateBackground(this, sW, sH);
-        if(this.config.updateWaves) this.config.updateWaves(this, this.stageTimer, sW, sH);
+        if(!this.freezeEnemies && this.config.updateBackground) this.config.updateBackground(this, sW, sH);
+        if(!this.freezeEnemies && this.config.updateWaves) this.config.updateWaves(this, this.stageTimer, sW, sH);
 
         if (!this.bossSpawned && this.enemies.some(e => e.isBoss)) {
             this.bossSpawned = true;
@@ -269,7 +274,7 @@ class STGManager {
         }
 
         this.player.bullets.forEach(b => b.update(canvas, this)); 
-        this.enemyBullets.forEach(b => b.update(canvas, this));
+        if (!this.freezeEnemies) this.enemyBullets.forEach(b => b.update(canvas, this));
         this.player.bullets = this.player.bullets.filter(b => b.alive); this.enemyBullets = this.enemyBullets.filter(b => b.alive);
         this.items.forEach(it => it.update(canvas)); this.items = this.items.filter(it => it.alive);
         
@@ -295,7 +300,7 @@ class STGManager {
                     if (typeof soundManager !== 'undefined') soundManager.playSE('smallb'); 
                 }
                 
-                if (e.deathTimer >= 260) {
+                if (e.deathTimer >= (this.config.bossDefeatFrames ?? 260)) {
                     e.alive = false; 
                     if (!this.enemies.some(enemy => enemy.isBoss && enemy.alive && enemy !== e)) {
                         this.isStageClear = true;
@@ -307,12 +312,28 @@ class STGManager {
                 continue; 
             }
 
-            e.update(canvas, this.player);
-            if (e.alive && !this.player.isEntering && this.config.shootEnemy) this.config.shootEnemy(e, this);
+            if (!this.freezeEnemies) {
+                e.update(canvas, this.player);
+                if (e.alive && !e.isEmerging && !this.player.isEntering && this.config.shootEnemy) {
+                    this.config.shootEnemy(e, this);
+                }
+            }
+            if (e.isEmerging) continue;
 
             this.player.bullets.forEach(b => {
-                if (b.alive && e.alive && !e.isDying && Math.sqrt((b.x-e.x)**2 + (b.y-e.y)**2) < e.size + b.size) {
-                    b.alive = false; e.hp -= (b.power || 1);
+                if (!b.alive || !e.alive || e.isDying || b.hitEnemies?.has(e)) return;
+                const hits = e.hitHalfWidth
+                    ? Math.abs(b.x - e.x) < e.hitHalfWidth + b.size && Math.abs(b.y - e.y) < e.hitHalfHeight + b.size
+                    : Math.hypot(b.x - e.x, b.y - e.y) < e.size + b.size;
+                if (hits) {
+                    if (b.piercing > 0 && !e.isBoss) {
+                        b.hitEnemies ??= new Set();
+                        b.hitEnemies.add(e);
+                        b.piercing--;
+                    } else {
+                        b.alive = false;
+                    }
+                    e.hp -= (b.power || 1);
                     if (e.hp <= 0) {
                         this.player.score += e.isBoss ? 10000 : 100;
                         if (e.isBoss) {
@@ -327,7 +348,13 @@ class STGManager {
                 }
             });
             
-            if (e.alive && !this.player.isEntering && this.player.invincibleTimer === 0 && Math.sqrt((e.x-this.player.x)**2 + (e.y-this.player.y)**2) < (e.size+this.player.size)/2) {
+            const hiragiCenter = this.stgId === 'hiragi_city';
+            const bodyHit = hiragiCenter && e.hitHalfWidth
+                ? Math.abs(e.x - this.player.x) < e.hitHalfWidth && Math.abs(e.y - this.player.y) < e.hitHalfHeight
+                : Math.hypot(e.x - this.player.x, e.y - this.player.y) <
+                    (hiragiCenter ? e.size * 0.65 : (e.size + this.player.size) / 2);
+            if (!protectPlayer && e.alive && (!hiragiCenter || !e.isDying) &&
+                !this.player.isEntering && this.player.invincibleTimer === 0 && bodyHit) {
                 this.player.hp--; this.player.invincibleTimer = 180;
                 if (this.player.hp <= 0) return 'GAMEOVER';
             }
@@ -335,7 +362,9 @@ class STGManager {
         this.enemies = this.enemies.filter(e => e.alive);
         
         for (let eb of this.enemyBullets) {
-            if (eb.alive && !this.player.isEntering && this.player.invincibleTimer === 0 && Math.sqrt((eb.x-this.player.x)**2 + (eb.y-this.player.y)**2) < (eb.size+this.player.size)/2) {
+            const hitRadius = this.stgId === 'hiragi_city' ? eb.size : (eb.size + this.player.size) / 2;
+            if (!protectPlayer && eb.alive && !this.player.isEntering && this.player.invincibleTimer === 0 &&
+                Math.hypot(eb.x - this.player.x, eb.y - this.player.y) < hitRadius) {
                 eb.alive = false; this.player.hp--; this.player.invincibleTimer = 180;
                 if (this.player.hp <= 0) return 'GAMEOVER';
             }

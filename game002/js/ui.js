@@ -1,4 +1,6 @@
-export const VER_UI = "0.3.29"; // バージョン更新（ステージ6 'zonbi' 関連のバージョンチェック表示を追加）
+import { HIRAGI_PLAYER_IMAGE } from './config.js';
+
+export const VER_UI = "0.3.31";
  
 let demoAnimId = null;
 let demoFrame = 0;
@@ -25,9 +27,12 @@ function startDemoLoop(char) {
     const canvas = document.getElementById('char-demo-canvas');
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
+    const hiragiDemo = char.id === 'hiragi';
+    const shotBounds = { width: 0, height: 0 };
    
     function loop() {
         demoAnimId = requestAnimationFrame(loop);
+        if (canvas.offsetParent === null) return;
        
         const listWrap = document.getElementById('char-list');
         if (listWrap && listWrap.clientHeight > 0) {
@@ -94,7 +99,8 @@ function startDemoLoop(char) {
             let d = Math.hypot(demoEnemies[i].x - playerX, demoEnemies[i].y - playerY);
             if (d < minDist) minDist = d;
         }
-        let isClose = minDist < 150;
+        const hiragiPhase = demoFrame % 240;
+        const isClose = hiragiDemo ? hiragiPhase >= 160 : minDist < 150;
  
         if (char.id === 'igari' || char.id === 'shiina' || char.id === 'mamoru') {
             if (isClose) {
@@ -126,7 +132,12 @@ function startDemoLoop(char) {
         let fireRate = (char.id === 'shiina' || char.id === 'mamoru') ? 24 : 8;
         if (char.id === 'igari' && isClose) fireRate = 3;
  
-        if (demoFrame % fireRate === 0) {
+        if (hiragiDemo && demoFrame % fireRate === 0) {
+            window.PlayerControllers.hiragi.shoot({
+                x: playerX, y: playerY, powerLevel: hiragiPhase < 64 ? 0 : 7,
+                isCloseToDanger: isClose, bullets: demoBullets
+            });
+        } else if (demoFrame % fireRate === 0) {
             let color = char.color;
             let speed = 8;
            
@@ -148,8 +159,17 @@ function startDemoLoop(char) {
             }
         }
        
+        const dpr = window.devicePixelRatio || 1;
+        shotBounds.width = canvas.width * dpr;
+        shotBounds.height = canvas.height * dpr;
         for (let i = demoBullets.length - 1; i >= 0; i--) {
             let b = demoBullets[i];
+            if (hiragiDemo) {
+                b.update(shotBounds);
+                if (b.alive) b.draw(ctx);
+                else demoBullets.splice(i, 1);
+                continue;
+            }
            
             let target = null;
             let mDist = Infinity;
@@ -238,6 +258,7 @@ function startDemoLoop(char) {
        
         let imgName = null;
         if (char.id === 'igari') imgName = 'igari_jiki.webp';
+        else if (char.id === 'hiragi') imgName = HIRAGI_PLAYER_IMAGE;
         else if (char.id === 'shiina' || char.id === 'mamoru') imgName = 'jikishi.webp';
        
         let img = null;
@@ -261,8 +282,9 @@ function startDemoLoop(char) {
                 ctx.drawImage(img, col * sw, row * sh, sw, sh, playerX - drawWidth/2, playerY - drawHeight/2 + 5, drawWidth, drawHeight);
                 ctx.shadowBlur = 0;
             } else {
-                const drawWidth = 36;
-                const drawHeight = drawWidth * (img.naturalHeight / img.naturalWidth);
+                const aspect = img.naturalWidth / img.naturalHeight;
+                const drawWidth = char.id === 'hiragi' ? Math.min(36, 58 * aspect) : 36;
+                const drawHeight = drawWidth / aspect;
                 ctx.drawImage(img, playerX - drawWidth/2, playerY - drawHeight/2 + 5, drawWidth, drawHeight);
             }
         } else {
@@ -274,7 +296,7 @@ function startDemoLoop(char) {
             ctx.fill();
         }
        
-        if ((char.id === 'igari' || char.id === 'shiina' || char.id === 'mamoru') && isClose) {
+        if ((hiragiDemo || char.id === 'igari' || char.id === 'shiina' || char.id === 'mamoru') && isClose) {
             ctx.fillStyle = char.color; ctx.font = 'bold 9px "Courier New"'; ctx.textAlign='center';
             ctx.fillText("TARGET CLOSE", playerX, playerY - 35);
         }
@@ -392,7 +414,7 @@ export function updateGameUI(gameState, selectedCharId, stgManager) {
  
     const bombBtn = document.getElementById('bomb-btn');
     if (bombBtn) {
-        if (gameState === 'STG_PLAY' && (selectedCharId === 'igari' || selectedCharId === 'shiina' || selectedCharId === 'mamoru')) {
+        if (gameState === 'STG_PLAY' && ['igari', 'shiina', 'mamoru', 'hiragi'].includes(selectedCharId)) {
             bombBtn.classList.remove('hidden');
             const bVal = document.getElementById('bomb-count-val');
             if (bVal && stgManager) {
@@ -404,6 +426,9 @@ export function updateGameUI(gameState, selectedCharId, stgManager) {
                     if (selectedCharId === 'igari') {
                         bombBtn.style.background = 'radial-gradient(circle, rgba(255,0,0,0.8) 0%, rgba(100,0,0,0.8) 100%)';
                         bombBtn.style.boxShadow = '0 0 15px rgba(255, 0, 0, 0.5)';
+                    } else if (selectedCharId === 'hiragi') {
+                        bombBtn.style.background = 'radial-gradient(circle, #bf69ff, #4f1776)';
+                        bombBtn.style.boxShadow = '0 0 15px #a94ddd';
                     } else {
                         bombBtn.style.background = 'radial-gradient(circle, rgba(0,204,255,0.8) 0%, rgba(0,100,150,0.8) 100%)';
                         bombBtn.style.boxShadow = '0 0 15px rgba(0, 204, 255, 0.5)';
@@ -426,91 +451,11 @@ export function drawCenterText(ctx, canvas, dpr, text, textColor) {
     ctx.textAlign = 'left';
 }
  
-export function showVersions(moduleVersions) {
-    const titleScreen = document.getElementById('title-screen');
-    if (!titleScreen) return;
-    const oldVerText = document.querySelector('.version-info-panel');
-    if (oldVerText) oldVerText.remove();
-    const verDiv = document.createElement('div');
-    verDiv.className = 'version-info-panel';
-    verDiv.style.cssText = 'position:absolute;bottom:10px;width:100%;display:flex;justify-content:center;gap:20px;font-size:0.65rem;color:rgba(255,255,255,0.5);pointer-events:none;line-height:1.3;font-family:monospace;z-index:100;';
-   
-    const getV = (name) => {
-        try { return new Function(`return typeof ${name} !== 'undefined' ? ${name} : '---';`)(); }
-        catch(e) { return '---'; }
-    };
- 
-    const dVer = getV('VER_DATA');
-    const aVer = getV('VER_ADV');
-    const b3Ver = getV('VER_3DBG');
-    const b3ObjVer = getV('VER_3DBG_OBJ');
-    const b3MindVer = getV('VER_3DBG_MIND');
-    const b3ZonbiVer = getV('VER_3DBG_ZONBI'); // ★追加：ステージ6背景用
-    const stgCore = getV('VER_STG_CORE');
-    const stgCom = getV('VER_STG_COMMON');
-    const plIgari = getV('VER_PLAYER_IGARI');
-    const plShiina = getV('VER_PLAYER_SHIINA');
-    const stgKagami = getV('VER_STG_KAGAMI');
-    const stgHiragi = getV('VER_STG_HIRAGI');
-    const stgShiina = getV('VER_STG_SHIINA');
-    const stgJingu = getV('VER_STG_JINGU');
-    const stgGodai = getV('VER_STG_GODAI');
-    const stgCap = getV('VER_STG_CAP');
-    const stgEiji = getV('VER_STG_EIJI');
-    const stgInvader = getV('VER_STG_INVADER');
-    const stgMind = getV('VER_STG_MIND');
-    const stgZonbi = getV('VER_STG_ZONBI'); // ★追加：ステージ6本編用
-    const scIgari = getV('VER_SCENARIO_IGARI');
-    const scMamoru = getV('VER_SCENARIO_MAMORU');
-    const scHiragi = getV('VER_SCENARIO_HIRAGI');
-    const scKagami = getV('VER_SCENARIO_KAGAMI');
-    const scGodai = getV('VER_SCENARIO_GODAI');
-    const scJingu = getV('VER_SCENARIO_JINGU');
- 
-    verDiv.innerHTML = `
-        <div style="text-align: left;">
-            <span style="color:#00ffff">[SYS]</span><br>
-            data:v${dVer}<br>
-            adv:v${aVer}<br>
-            3dbg:v${b3Ver}<br>
-            3dbo:v${b3ObjVer}<br>
-            3dbm:v${b3MindVer}<br>
-            3dbz:v${b3ZonbiVer}<br>
-            main:v${moduleVersions.main}<br>
-            conf:v${moduleVersions.config}<br>
-            aud:v${moduleVersions.audio}<br>
-            ui:v${moduleVersions.ui}<br>
-            trk:v${moduleVersions.soundtrack}
-        </div>
-        <div style="text-align: left;">
-            <span style="color:#ffaa00">[STG]</span><br>
-            core:v${stgCore}<br>
-            com:v${stgCom}<br>
-            p_iga:v${plIgari}<br>
-            p_shi:v${plShiina}<br>
-            s_kaga:v${stgKagami}<br>
-            s_hira:v${stgHiragi}<br>
-            s_shii:v${stgShiina}<br>
-            s_jin:v${stgJingu}<br>
-            s_god:v${stgGodai}<br>
-            s_cap:v${stgCap}<br>
-            s_eiji:v${stgEiji}<br>
-            s_inv:v${stgInvader}<br>
-            s_mnd:v${stgMind}<br>
-            s_znb:v${stgZonbi}
-        </div>
-        <div style="text-align: left;">
-            <span style="color:#ff3366">[SCENARIO]</span><br>
-            iga:v${scIgari}<br>
-            mam:v${scMamoru}<br>
-            hir:v${scHiragi}<br>
-            kag:v${scKagami}<br>
-            god:v${scGodai}<br>  
-            jin:v${scJingu}       </div>
-    `;
-    titleScreen.appendChild(verDiv);
+export function showGameVersion(version) {
+    const label = document.getElementById('game-version');
+    if (label) label.textContent = `v${version}`;
 }
- 
+
 export function createBombButton(onBombTrigger) {
     const oldBtn = document.getElementById('bomb-btn');
     if (oldBtn) oldBtn.remove();
@@ -570,22 +515,18 @@ export function initStageListTexts(selectedCharId) {
         }
  
         stageList.querySelectorAll('button').forEach((btn, index) => {
+            btn.hidden = selectedCharId === 'hiragi' && index > 0;
+            btn.disabled = btn.hidden;
+            if (selectedCharId === 'hiragi' && index === 0) {
+                btn.innerText = 'Stage 1: 市街地追撃';
+                btn.style.borderColor = '#c875ff';
+                return;
+            }
             if (index < stageTexts.length) {
                 btn.innerText = stageTexts[index];
                 btn.style.color = "#fff";
                 btn.style.borderColor = index === 5 ? "#ff3366" : "#ffaa00";
             }
-        });
-    }
-}
- 
-export function setStageListLoading() {
-    const stageList = document.getElementById('stage-list');
-    if (stageList) {
-        stageList.querySelectorAll('button').forEach(btn => {
-            btn.innerText = "NOW LOADING...";
-            btn.style.color = "#00ffff";
-            btn.style.borderColor = "#00ffff";
         });
     }
 }
@@ -630,37 +571,4 @@ export function resetResultButtons() {
         const existingButtons = resultScreen.querySelectorAll('button');
         existingButtons.forEach(btn => btn.style.display = '');
     }
-}
- 
-export function showLoadingUI(startButton) {
-    if (!startButton) return;
-   
-    startButton.innerHTML = `
-        <div style="width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;">
-            <div style="font-size: clamp(12px, 3.5vw, 16px); color: #00ffff; font-weight: bold; letter-spacing: 1px;">
-                NOW LOADING... <span id="loading-percent">0</span>%
-            </div>
-            <div style="width: 100%; max-width: 250px; height: 6px; background: rgba(0, 243, 255, 0.2); border-radius: 3px; overflow: hidden; position: relative;">
-                <div id="loading-bar-fill" style="width: 0%; height: 100%; background: #00ffff; transition: width 0.1s ease-out; box-shadow: 0 0 8px #00ffff;"></div>
-            </div>
-            <div id="loading-filename" style="font-size: clamp(9px, 2.5vw, 12px); color: rgba(255, 255, 255, 0.5); font-family: monospace; width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;">
-                initializing...
-            </div>
-        </div>
-    `;
-   
-    startButton.style.color = '#00ffff';
-    startButton.style.borderColor = '#00ffff';
-    startButton.style.cursor = 'default';
-    startButton.style.pointerEvents = 'none';
-}
- 
-export function updateLoadingUI(percent, fileName) {
-    const percentEl = document.getElementById('loading-percent');
-    const barEl = document.getElementById('loading-bar-fill');
-    const fileEl = document.getElementById('loading-filename');
-   
-    if (percentEl) percentEl.innerText = percent;
-    if (barEl) barEl.style.width = percent + '%';
-    if (fileEl && fileName) fileEl.innerText = fileName;
 }

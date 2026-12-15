@@ -168,11 +168,13 @@
                 id: "hiragi",
                 name: "柊 千華",
                 color: "#cc33ff",
-                src: "img/hiragi01.png",
+                src: "img/hiragi01.webp?v=2",
+                rows: 4,
                 emotions: [
                     "おすまし", "笑顔", "可愛く怒る", "泣く",
                     "恥ずかしい", "怒る", "照れる", "キレる",
-                    "携帯見る", "目を閉じる", "投げキッス", "焦る"
+                    "携帯見る", "目を閉じる", "投げキッス", "焦る",
+                    "うつむく", "泣き叫ぶ", "驚く", "仰天する"
                 ]
             },
             {
@@ -241,11 +243,9 @@
 
             // 3. 画像の読み込みと切り出し
             const img = new Image();
-            img.src = char.src;
             img.onload = () => {
-                // ★画像サイズから自動計算 (1333x1500でも1000x1500でも対応)
                 const spriteWidth = img.width / 4;
-                const spriteHeight = img.height / 3;
+                const spriteHeight = img.height / (char.rows ?? 3);
 
                 char.emotions.forEach((desc, i) => {
                     const card = document.createElement('div');
@@ -294,10 +294,11 @@
                 errorMsg.innerText = `画像が見つかりません: ${char.src} (imgフォルダ内にファイルがあるか確認してください)`;
                 grid.appendChild(errorMsg);
             };
+            img.src = char.src;
         });
 
-        // 最初のキャラクター（猪狩）を初期表示
-        setTimeout(() => { showChar(charData[0].id); }, 100);
+        const initialChar = charData.find(char => char.id === location.hash.slice(1)) ?? charData[0];
+        showChar(initialChar.id);
 
     </script>
 </body>

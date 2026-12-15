@@ -21,9 +21,9 @@ const characters = [
         id: 'hiragi',
         name: '柊 千華',
         color: '#ff33ff',
-        desc: "時間を操る魔女\nWeapon: 貫通する魔法弾\nPower Up: 弾の巨大化\nTarget Close: 時間の遅延\nBomb: タイムストップ",
-        // 柊ルートの1〜6ステージの枠
-        stages: ['kagami', 'hiragi', 'shiina', 'jingu', 'godai', 'final']
+        desc: "時間を操る魔女\nWeapon: 直進する炎の魔法弾\nPower Up: 射線と弾速が上昇\nTarget Close: 左右にうねる紫の貫通炎\nBomb: タイムストップ",
+        // 柊ルートの実装済みステージ
+        stages: ['hiragi_city']
     },
     {
         id: 'kagami',

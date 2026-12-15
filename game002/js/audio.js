@@ -116,6 +116,14 @@ export const soundManager = {
         this.bgm['boss_zonbi2'].loop = true;
         this.bgm['boss_zonbi2'].volume = 0.4;
 
+        this.bgm.stage_hiragi_city = this.bgm.stage_kagami;
+        this.bgm.boss_hiragi_city = this.bgm.boss_kagami;
+
+        for (const [name, volume] of [['hir_tick', 0.45], ['hir_tock', 0.5], ['hir_whoosh', 0.4]]) {
+            this.se[name] = new Audio(`se/${name}.ogg`);
+            this.se[name].volume = volume;
+        }
+
         // --- SE（効果音） ---
         this.se['smallb'] = new Audio('se/smallb.ogg');
         this.se['smallb'].volume = 0.6;

@@ -1,0 +1,657 @@
+import { soundManager } from './audio.js';
+import { GAME_VERSION } from './config.js';
+import { originalId, originalDraft, sceneChanged, makePlan, readPlan, toMarkdown } from './editor-plan.js';
+
+window.soundManager = soundManager;
+
+const routeNames = { igari: '猪狩 俊基', mamoru: '椎名 護', hiragi: '柊 千華', kagami: '各務 栞', jingu: '神宮寺 恒成', godai: 'G・O・D・A・I' };
+const partNames = {
+    opening: 'オープニング', kagami_arrival: '各務の登場', adv: 'ステージ前',
+    pre_stg: 'シューティング直前', mid_stg: 'ボス前・戦闘中', post_stg: 'クリア後',
+    event_adv: 'ステージ内イベント', loss_adv: '敗北時', ending: 'エンディング'
+};
+const fieldNames = {
+    speaker: '話者', text: '台詞', bg: '背景', character: '主立ち絵',
+    characterPosition: '主立ち位置', spriteIndex: '主表情',
+    character2: '副立ち絵', characterPosition2: '副立ち位置', spriteIndex2: '副表情', item: 'アイテム', itemPosition: 'アイテムの位置',
+    itemScale: 'アイテムの大きさ（%）', itemFrame: 'アイテムの枠', effect: '演出',
+    effectFrames: '演出の長さ（フレーム）', effectStrength: '演出の強さ（%）', maskBg: '円形切替の次の背景',
+    advanceMode: 'コマ送り', sound: '効果音', se: '振動・ビープ音', bgm: 'BGM',
+    flyby: '柊の飛び去り', missileTurn: 'ミサイル反転',
+    place: '場所表示', time: '時刻表示', delay: '表示までの待ち時間', maskDelay: '円形切替の長さ',
+    visualFrames: '自動送りの時間', isRight: '本編の左右指定'
+};
+const effectNames = {
+    shake: '画面を揺らす', fadeIn: '立ち絵をフェードイン', slideOutLeft: '立ち絵が左へはける',
+    whiteout: '白転', blackout: '暗転', fadeFromBlack: '暗転明け',
+    flashRed: '赤フラッシュ', flashWhite: '白フラッシュ', pulse: 'ゆっくり点滅'
+};
+const positions = { left: '左', center: '中央', right: '右' };
+const itemNames = {
+    'phone2.webp': '着信中の電話', 'phone3.webp': '電話', 'potable.webp': '受信機',
+    'potable2.webp': '受信機の別カット', 'chain.webp': '鎖', 'calendar.webp': 'カレンダー',
+    'mask.webp': '仮面', 'mask2.webp': '仮面の別カット', 'invader.webp': 'カジノの画像'
+};
+const bgms = new Set(['stop', 'relax', 'dark']);
+const sounds = new Set(['hir_tick', 'hir_tock', 'hir_whoosh', 'smallb']);
+const specialSounds = new Set(['vibration.mp3', 'alarm.mp3']);
+const speakers = new Set();
+const items = new Set();
+const selectFields = ['bg', 'item', 'itemPosition', 'effect', 'maskBg', 'advanceMode', 'bgm', 'sound', 'se'];
+const checkFields = ['itemFrame', 'flyby', 'missileTurn'];
+const numericFields = ['itemScale', 'effectFrames', 'effectStrength'];
+const ranges = { itemScale: [25, 150], effectFrames: [6, 900], effectStrength: [0, 100], delay: [0, 3600],
+    maskDelay: [1, 3600], visualFrames: [1, 3600] };
+const choices = { bg: null, maskBg: null, character: null, character2: null, item: items, effect: new Set(Object.keys(effectNames)),
+    itemPosition: new Set(Object.keys(positions)), characterPosition: new Set(Object.keys(positions)),
+    characterPosition2: new Set(Object.keys(positions)), advanceMode: new Set(['auto', 'manual']), bgm: bgms, sound: sounds, se: specialSounds };
+const $ = id => document.getElementById(id);
+const route = $('route');
+const scenePicker = $('scene');
+const cutList = $('cuts');
+const canvas = $('preview');
+const ctx = canvas.getContext('2d');
+const backgrounds = new Set(['red']);
+const portraits = new Set();
+const scenes = new Map();
+let playlist;
+let selected = 0;
+const drafts = new Map();
+const history = [];
+let typing = null;
+let nextId = 0;
+const newCutId = () => playlist.id + '/new-' + (globalThis.crypto.randomUUID?.() ?? (Date.now().toString(36) + '-' + ++nextId));
+const draft = () => drafts.get(playlist.id) ?? originalDraft(playlist);
+const selectedCut = () => draft().cuts[selected];
+let requestId = 0;
+let frameId;
+let manager = null;
+let playing = false;
+let audioReady = false;
+
+for (const [routeId, name] of Object.entries(routeNames)) {
+    const entries = Object.entries(window.scenarios[routeId] ?? {});
+    const stageParts = entries.filter(([key]) => /^\d+$/.test(key))
+        .flatMap(([stage, data]) => Object.entries(data).map(([part, cuts]) => [Number(stage), part, cuts]));
+    const routeParts = entries.filter(([, cuts]) => Array.isArray(cuts))
+        .map(([part, cuts]) => [null, part, cuts]);
+    const parts = [...routeParts, ...stageParts].filter(([, , cuts]) => Array.isArray(cuts) && cuts.length);
+    const routeOption = new Option(parts.length ? name : name + '（ADV未収録）', routeId);
+    routeOption.disabled = parts.length === 0;
+    route.add(routeOption);
+    for (const [stage, part, cuts] of parts) {
+        const id = [routeId, stage ?? 'route', part].join('/');
+        const label = (stage === null ? '' : 'ステージ ' + stage + ' / ') + (partNames[part] ?? part);
+        scenes.set(id, { id, routeId, stage, part, label, cuts });
+        for (const cut of cuts) {
+            for (const key of [cut.bg, cut.maskBg]) if (key) backgrounds.add(key);
+            for (const key of [cut.character, cut.character2]) if (key) portraits.add(key);
+            if (cut.item) items.add(cut.item);
+            if (cut.bgm) bgms.add(cut.bgm);
+            if (cut.sound) sounds.add(cut.sound);
+            if (cut.se) specialSounds.add(cut.se);
+            if (cut.speaker) speakers.add(cut.speaker);
+        }
+    }
+}
+
+const addChoices = (select, keys, empty, names = {}) => {
+    select.add(new Option(empty, ''));
+    for (const key of [...keys].sort()) select.add(new Option(names[key] ? names[key] + ' · ' + key : key, key));
+};
+const portraitNames = {
+    'hiragi01.webp': '柊 千華', 'igari02.webp': '猪狩 俊基', 'shiina.webp': '椎名 護',
+    'urashiina.webp': '裏椎名', 'kagami.webp': '各務 栞', 'jingu.webp': '神宮寺 恒成',
+    'godai.webp': 'G・O・D・A・I', 'hir_sokolov.webp': 'ソコロフ',
+    'hir_sokolov_shadow.webp': 'ソコロフ（影）'
+};
+choices.bg = backgrounds;
+choices.maskBg = new Set([...backgrounds].filter(key => key !== 'red'));
+choices.character = choices.character2 = portraits;
+addChoices($('bg'), backgrounds, '背景なし', { red: '赤画面' });
+addChoices($('maskBg'), choices.maskBg, '円形切替なし');
+addChoices($('item'), items, '表示しない', itemNames);
+addChoices($('itemPosition'), choices.itemPosition, '中央（既定）', positions);
+addChoices($('effect'), choices.effect, '演出なし', effectNames);
+addChoices($('bgm'), bgms, '直前のBGMを引き継ぐ', { stop: '停止' });
+addChoices($('sound'), sounds, '効果音なし', { smallb: '爆発', hir_whoosh: '飛行音', hir_tick: '時計音 1', hir_tock: '時計音 2' });
+addChoices($('se'), specialSounds, '鳴らさない', { 'vibration.mp3': '振動音', 'alarm.mp3': '警報' });
+const speakerOptions = new Map(advSpeakers.map(([name, ruby]) => [name, ruby]));
+for (const name of speakers) {
+    const style = advSpeakerStyle(name);
+    if (!speakerOptions.has(style.name)) speakerOptions.set(style.name, style.ruby);
+}
+const speakerChoice = $('speaker-choice');
+speakerChoice.add(new Option('自由入力・話者なし', ''));
+for (const [name, ruby] of speakerOptions) {
+    speakerChoice.add(new Option(ruby ? name + '（' + ruby + '）' : name, name));
+}
+
+
+const slots = ['', '2'].map((suffix, index) => {
+    const fieldset = $(index ? 'second-portrait' : 'main-portrait');
+    fieldset.append($('portrait-fields').content.cloneNode(true));
+    fieldset.querySelector('legend').textContent = index ? '副立ち絵' : '主立ち絵';
+    const portrait = fieldset.querySelector('.portrait');
+    const position = fieldset.querySelector('.position');
+    const expression = fieldset.querySelector('.expression');
+    const grid = fieldset.querySelector('.expressions');
+    addChoices(portrait, portraits, '表示しない', portraitNames);
+    portrait.addEventListener('change', () => edit({ ['character' + suffix]: portrait.value || null, ['spriteIndex' + suffix]: portrait.value ? 0 : null }));
+    position.addEventListener('change', () => edit({ ['characterPosition' + suffix]: position.value || null }));
+    expression.addEventListener('change', () => edit({ ['spriteIndex' + suffix]: Number(expression.value) }));
+    return { suffix, portrait, position, expression, grid };
+});
+
+const sceneLabel = scene => routeNames[scene.routeId] + ' / ' + scene.label;
+
+function setStatus(message = '') {
+    const count = [...drafts].filter(([id, data]) => sceneChanged(scenes.get(id), data)).length;
+    $('status').textContent = message || (count ? count + 'パートに下書きあり' : '変更なし');
+    $('export-plan').disabled = $('export-markdown').disabled = count === 0;
+}
+
+function describeCut(cut) {
+    const dialogue = cut.text?.trim();
+    if (dialogue) return cut.speaker ? cut.speaker + '「' + dialogue + '」' : dialogue;
+    return cut.speaker || cut.item && (itemNames[cut.item] || cut.item) ||
+        (cut.visualFrames || cut.effect || cut.flyby || cut.missileTurn ? '演出カット' : '台詞なし');
+}
+
+function cutText(cut, index) {
+    return (index + 1) + '  ' + describeCut(cut.data);
+}
+
+function updateSelection() {
+    const current = draft();
+    const count = current.cuts.length;
+    for (const [index, item] of Array.from(cutList.children).entries()) {
+        item.firstChild.setAttribute('aria-current', String(index === selected));
+    }
+    $('cut-picker').selectedIndex = selected;
+    $('cut-picker').disabled = count === 0;
+    $('previous').disabled = selected <= 0;
+    $('next').disabled = selected >= count - 1;
+    $('play').disabled = $('play-cut').disabled = !count;
+    $('duplicate').disabled = $('delete').disabled = !count;
+    $('reset').disabled = !count || selectedCut().id.includes('/new-');
+    $('undo').disabled = history.length === 0;
+    $('empty-cuts').hidden = count > 0;
+    for (const tab of tabs) tab.disabled = !count && tab.id !== 'tab-note';
+    if (!count && $('tab-note').getAttribute('aria-selected') !== 'true') selectTab($('tab-note'));
+}
+
+function renderCutList() {
+    const cuts = draft().cuts;
+    cutList.replaceChildren(...cuts.map((cut, index) => {
+        const item = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = cutText(cut, index);
+        button.addEventListener('click', () => selectCut(index));
+        item.append(button);
+        return item;
+    }));
+    $('cut-picker').replaceChildren(...cuts.map((cut, index) =>
+        new Option(cutText(cut, index).slice(0, 43), cut.id)));
+    updateSelection();
+}
+
+const thumbnails = new ADVManager({ audio: false });
+
+async function showExpressions(slot, key, index) {
+    const { grid, expression, position, suffix } = slot;
+    grid.replaceChildren();
+    expression.replaceChildren();
+    position.disabled = expression.disabled = !key;
+    if (!key) return;
+    const { cols, rows } = advPortraitGrid(key);
+    const count = cols * rows;
+    for (let frame = 0; frame < count; frame++) expression.add(new Option('差分 ' + frame, String(frame)));
+    if (index >= count) expression.add(new Option('元の差分 ' + index, String(index)));
+    expression.value = String(index);
+    const generation = requestId;
+    await thumbnails.loadImages([key]);
+    if (generation !== requestId || !thumbnails.assets[key]) return;
+
+    const image = thumbnails.assets[key];
+    const cellW = Math.floor(image.width / cols) - 2;
+    const cellH = Math.floor(image.height / rows) - 4;
+    for (let frame = 0; frame < count; frame++) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute('aria-label', '差分 ' + frame);
+        button.setAttribute('aria-pressed', String(index === frame));
+        const thumb = document.createElement('canvas');
+        thumb.width = 96;
+        thumb.height = 80;
+        const cropW = Math.min(cellW, Math.round(cellH * 0.58));
+        const cropH = Math.max(1, Math.round(cellH * 0.48));
+        const scale = Math.min(96 / cropW, 80 / cropH);
+        const x = Math.floor((frame % cols) * image.width / cols) + 1 + (cellW - cropW) / 2;
+        const y = Math.floor(Math.floor(frame / cols) * image.height / rows) + 3;
+        thumb.getContext('2d').drawImage(image, x, y, cropW, cropH,
+            (96 - cropW * scale) / 2, (80 - cropH * scale) / 2, cropW * scale, cropH * scale);
+        button.append(thumb, String(frame));
+        button.addEventListener('click', () => edit({ ['spriteIndex' + suffix]: frame }));
+        grid.append(button);
+    }
+}
+
+const tabs = Array.from($('tabs').querySelectorAll('[role=tab]'));
+
+function selectTab(tab, focus = false) {
+    for (const candidate of tabs) {
+        const active = candidate === tab;
+        candidate.setAttribute('aria-selected', String(active));
+        candidate.tabIndex = active ? 0 : -1;
+        $(candidate.getAttribute('aria-controls')).hidden = !active;
+    }
+    document.querySelector('.panels-scroll').scrollTop = 0;
+    if (focus) tab.focus();
+}
+
+for (const tab of tabs) {
+    tab.addEventListener('click', () => selectTab(tab));
+    tab.addEventListener('keydown', event => {
+        const enabled = tabs.filter(candidate => !candidate.disabled);
+        const current = enabled.indexOf(tab);
+        const target = {
+            ArrowLeft: enabled[(current - 1 + enabled.length) % enabled.length],
+            ArrowRight: enabled[(current + 1) % enabled.length],
+            Home: enabled[0], End: enabled.at(-1)
+        }[event.key];
+        if (target) {
+            event.preventDefault();
+            selectTab(target, true);
+        }
+    });
+}
+
+function showSpeakerColor(name) {
+    const preview = $('speaker-color');
+    preview.hidden = !name.trim();
+    const style = advSpeakerStyle(name);
+    $('speaker-name').textContent = style.name;
+    $('speaker-ruby').textContent = style.ruby;
+    $('speaker-ruby').hidden = !style.ruby;
+    preview.style.color = style.color;
+    speakerChoice.value = speakerOptions.has(style.name) ? style.name : '';
+}
+
+function renderFields() {
+    const row = selectedCut();
+    const cut = row?.data ?? {};
+    for (const key of [...selectFields, 'speaker', 'text']) $(key).value = cut[key] ?? '';
+    for (const key of checkFields) $(key).checked = cut[key] ?? key === 'itemFrame';
+    for (const key of numericFields) $(key).value = key === 'effectFrames' && cut[key] !== undefined
+        ? Number((cut[key] / 60).toFixed(2)) : cut[key] ?? '';
+    $('effectFrames').placeholder = Number((advEffectFrames(cut) / 60).toFixed(2));
+    $('cut-note').value = row?.note ?? '';
+    $('cut-note').disabled = !row;
+    $('scene-note').value = draft().note;
+    showSpeakerColor(cut.speaker ?? '');
+    for (const slot of slots) {
+        const { suffix, portrait, position } = slot;
+        const key = cut['character' + suffix] ?? '';
+        portrait.value = key;
+        position.value = cut['characterPosition' + suffix] ?? '';
+        void showExpressions(slot, key, cut['spriteIndex' + suffix] ?? 0);
+    }
+}
+
+function stopPreview() {
+    requestId++;
+    cancelAnimationFrame(frameId);
+    if (manager) {
+        manager.isActive = false;
+        clearTimeout(manager.transitionTimeout);
+        if (manager.audioCtx) void manager.audioCtx.close().catch(() => {});
+    }
+    if (playing && audioReady) soundManager.stopBGM();
+    playing = false;
+    $('play').textContent = '再生';
+    $('play').setAttribute('aria-label', 'ここから再生');
+}
+
+function drawPreview(still) {
+    const dpr = window.devicePixelRatio || 1;
+    const width = Math.round(360 * dpr);
+    const height = Math.round(640 * dpr);
+    if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width / dpr, height / dpr);
+    manager.draw(ctx, canvas, false, still);
+}
+
+async function preview(mode = 'still') {
+    stopPreview();
+    const edits = draft().cuts.map(cut => cut.data);
+    if (!edits.length) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        return;
+    }
+    const token = requestId;
+    const play = mode !== 'still';
+    const display = new ADVManager({ routeId: playlist.routeId, audio: play && $('audio').checked });
+    display.assets = thumbnails.assets;
+    display.imageRequests = thumbnails.imageRequests;
+    manager = display;
+    if (play) {
+        playing = true;
+        $('play').textContent = '停止';
+        $('play').setAttribute('aria-label', '停止');
+        if (display.audio && !audioReady) {
+            soundManager.init();
+            audioReady = true;
+        }
+    }
+    const relevant = mode === 'sequence' ? edits.slice(selected) : [edits[selected]];
+    const assets = relevant.flatMap(cut => [
+        cut.bg, cut.maskBg, cut.character, cut.character2, cut.item,
+        cut.flyby && 'hiragi_jiki.webp', cut.missileTurn && 'hir_enemy_missile.webp'
+    ]).filter(name => name && name !== 'red');
+    await display.loadImages(assets);
+    if (token !== requestId) return;
+    const startIndex = selected;
+    if (display.audio && !edits[selected].bgm) {
+        const lastBgm = edits.slice(0, selected).findLast(cut => cut.bgm)?.bgm;
+        if (lastBgm && lastBgm !== 'stop') soundManager.playBGM(lastBgm);
+    }
+    const rendered = mode === 'single' ? edits.slice(0, startIndex + 1) : edits;
+    display.start(rendered, () => {
+        if (token === requestId && playing) selectCut(mode === 'single' ? startIndex : edits.length - 1);
+    }, selected);
+    if (!play) {
+        drawPreview(true);
+        return;
+    }
+    const interval = 1000 / 60;
+    let nextFrame;
+    let lastIndex = selected;
+    let cutStarted;
+    function advance(time) {
+        if (token !== requestId || !display.isActive) return;
+        frameId = requestAnimationFrame(advance);
+        if (nextFrame !== undefined && time + 0.5 < nextFrame) return;
+        nextFrame = Math.max(time - interval, nextFrame ?? time) + interval;
+        cutStarted ??= time;
+        if (display.index !== lastIndex) {
+            cutStarted = time;
+            lastIndex = display.index;
+            selected = lastIndex;
+            updateSelection();
+            renderFields();
+        }
+        const cut = edits[display.index];
+        drawPreview(false);
+        if (token !== requestId || display.index !== lastIndex) return;
+        const duration = advEffectFrames(cut);
+        const hold = (Math.max(1800, (cut.text?.length ?? 0) * 75 + 800, duration * interval) + (cut.delay ?? 0) * interval);
+        if (mode === 'single' && time - cutStarted >= (duration + (cut.delay ?? 0)) * interval + 330) selectCut(startIndex);
+        if (mode !== 'sequence' || cut.advanceMode === 'manual') return;
+        const rendererAdvances = cut.advanceMode === 'auto' || cut.visualFrames || cut.effect === 'whiteout'
+            || (display.assets[cut.maskBg] && display.assets[cut.bg]);
+        if (!rendererAdvances && time - cutStarted >= hold) display.next();
+    }
+    frameId = requestAnimationFrame(advance);
+}
+
+function selectCut(index) {
+    typing = null;
+    selected = index;
+    void preview();
+    updateSelection();
+    renderFields();
+}
+
+function remember(group) {
+    if (!group || group !== typing) {
+        history.push({ sceneId: playlist.id, index: selected, draft: draft() });
+        if (history.length > 75) history.shift();
+    }
+    typing = group;
+}
+
+function storeDraft(data) {
+    drafts.set(playlist.id, data);
+    setStatus();
+}
+
+function edit(values, redrawFields = true, group = null) {
+    const current = draft();
+    const row = current.cuts[selected];
+    if (!row) return;
+    const data = { ...row.data };
+    for (const [key, value] of Object.entries(values)) {
+        if (value === null) delete data[key];
+        else data[key] = value;
+    }
+    if (Object.entries(values).every(([key, value]) => (row.data[key] ?? null) === value)) return;
+    remember(group);
+    const cuts = current.cuts.slice();
+    cuts[selected] = { ...row, data };
+    storeDraft({ ...current, cuts });
+    void preview();
+    cutList.children[selected].firstChild.textContent = cutText(cuts[selected], selected);
+    $('cut-picker').options[selected].textContent = cutText(cuts[selected], selected).slice(0, 43);
+    updateSelection();
+    if (redrawFields) renderFields();
+    else {
+        showSpeakerColor(data.speaker ?? '');
+        for (const slot of slots) {
+            if (!slot.grid.childElementCount) void showExpressions(slot, data['character' + slot.suffix], data['spriteIndex' + slot.suffix] ?? 0);
+        }
+    }
+}
+
+function replaceCuts(cuts, index) {
+    remember(null);
+    storeDraft({ ...draft(), cuts });
+    selected = index;
+    renderCutList();
+    selectCut(index);
+    $('cut-tools').open = false;
+}
+
+function insertCut(before, duplicate = false) {
+    const cuts = draft().cuts.slice();
+    const previous = selectedCut()?.data ?? {};
+    const { bg, character, character2, spriteIndex, spriteIndex2, isRight, characterPosition, characterPosition2 } = previous;
+    const layout = { bg, character, character2, spriteIndex, spriteIndex2, isRight, characterPosition, characterPosition2 };
+    const data = duplicate ? { ...previous } : Object.fromEntries(Object.entries(layout).filter(([, value]) => value !== undefined));
+    const index = Math.max(0, selected + (before ? 0 : 1));
+    cuts.splice(index, 0, { id: newCutId(), data, note: '' });
+    replaceCuts(cuts, index);
+}
+
+function selectRoute() {
+    const options = [...scenes.values()].filter(scene => scene.routeId === route.value)
+        .map(scene => new Option(scene.label, scene.id));
+    scenePicker.replaceChildren(...options);
+    selectScene();
+}
+
+function selectScene() {
+    playlist = scenes.get(scenePicker.value);
+    selected = draft().cuts.length ? 0 : -1;
+    renderCutList();
+    selectCut(selected);
+}
+
+function download(name, type, content) {
+    const url = URL.createObjectURL(new Blob([content], { type }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+function validateCut(cut, original) {
+    if (!cut || typeof cut !== 'object' || Array.isArray(cut)) throw Error('コマの内容を読み込めません。');
+    for (const [key, value] of Object.entries(cut)) {
+        if (Object.is(original[key], value)) continue;
+        let valid;
+        if (Object.hasOwn(choices, key)) valid = choices[key].has(value);
+        else if (Object.hasOwn(ranges, key)) {
+            const [min, max] = ranges[key];
+            valid = Number.isInteger(value) && value >= min && value <= max;
+        } else if (key === 'spriteIndex' || key === 'spriteIndex2') {
+            const portrait = key.endsWith('2') ? cut.character2 : cut.character;
+            const { rows, cols } = advPortraitGrid(portrait);
+            valid = Boolean(portrait) && Number.isInteger(value) && value >= 0 && value < rows * cols;
+        } else if (checkFields.includes(key) || key === 'isRight') valid = typeof value === 'boolean';
+        else valid = ['speaker', 'text', 'place', 'time'].includes(key) && typeof value === 'string';
+        if (!valid) throw Error('計画書の「' + (Object.hasOwn(fieldNames, key) ? fieldNames[key] : key) + '」に使えない値があります。');
+    }
+}
+
+function openCut(sceneId, index) {
+    const scene = scenes.get(sceneId);
+    route.value = scene.routeId;
+    selectRoute();
+    scenePicker.value = scene.id;
+    selectScene();
+    selectCut(Math.min(index, draft().cuts.length - 1));
+}
+
+route.addEventListener('change', selectRoute);
+scenePicker.addEventListener('change', selectScene);
+$('cut-picker').addEventListener('change', event => selectCut(event.target.selectedIndex));
+$('previous').addEventListener('click', () => selectCut(selected - 1));
+$('next').addEventListener('click', () => {
+    if (!playing || !manager?.isActive || manager.currentScenario.length !== draft().cuts.length) selectCut(selected + 1);
+    else manager.next();
+});
+$('play').addEventListener('click', () => playing ? selectCut(selected) : void preview('sequence'));
+$('play-cut').addEventListener('click', () => void preview('single'));
+$('audio').addEventListener('change', () => { if (playing) selectCut(selected); });
+speakerChoice.addEventListener('change', () => {
+    if (speakerChoice.value) edit({ speaker: speakerChoice.value });
+    else $('speaker').focus();
+});
+for (const key of ['speaker', 'text']) {
+    $(key).addEventListener('input', event => edit({ [key]: event.target.value }, false, key));
+    $(key).addEventListener('blur', () => { typing = null; });
+}
+for (const key of selectFields) $(key).addEventListener('change', () => edit({ [key]: $(key).value || null }));
+for (const key of checkFields) $(key).addEventListener('change', () => edit({ [key]: $(key).checked }));
+for (const key of numericFields) $(key).addEventListener('change', () => {
+    const input = $(key);
+    const value = input.valueAsNumber;
+    const [min, max] = ranges[key];
+    edit({ [key]: Number.isNaN(value) ? null : Math.round(Math.max(min, Math.min(max, value * (key === 'effectFrames' ? 60 : 1)))) });
+    renderFields();
+});
+
+$('character-slot').addEventListener('change', event => {
+    for (const id of ['main-portrait', 'second-portrait']) $(id).hidden = id !== event.target.value;
+});
+$('insert-before').addEventListener('click', () => insertCut(true));
+$('insert-after').addEventListener('click', () => insertCut(false));
+$('duplicate').addEventListener('click', () => insertCut(false, true));
+$('delete').addEventListener('click', () => {
+    const cuts = draft().cuts.filter((_, index) => index !== selected);
+    replaceCuts(cuts, Math.min(selected, cuts.length - 1));
+});
+$('reset').addEventListener('click', () => {
+    const originalIndex = Number(selectedCut().id.split('/').at(-1)) - 1;
+    const cuts = draft().cuts.slice();
+    cuts[selected] = { ...cuts[selected], data: playlist.cuts[originalIndex] };
+    replaceCuts(cuts, selected);
+});
+$('undo').addEventListener('click', () => {
+    const previous = history.pop();
+    if (!previous) return;
+    drafts.set(previous.sceneId, previous.draft);
+    setStatus();
+    openCut(previous.sceneId, previous.index);
+});
+for (const id of ['cut-note', 'scene-note']) {
+    $(id).addEventListener('input', event => {
+        remember(id);
+        const note = event.target.value;
+        const current = draft();
+        if (id === 'scene-note') storeDraft({ ...current, note });
+        else {
+            const cuts = current.cuts.slice();
+            cuts[selected] = { ...cuts[selected], note };
+            storeDraft({ ...current, cuts });
+        }
+        updateSelection();
+    });
+    $(id).addEventListener('blur', () => { typing = null; });
+}
+$('fields').addEventListener('submit', event => event.preventDefault());
+$('backgrounds').addEventListener('click', () => {
+    const dialog = $('background-dialog');
+    const gallery = $('background-gallery');
+    if (!gallery.childElementCount) {
+        for (const key of ['', ...[...backgrounds].sort()]) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            if (key && key !== 'red') {
+                const thumb = document.createElement('img');
+                thumb.alt = '';
+                thumb.loading = 'lazy';
+                thumb.src = 'img/' + key;
+                button.append(thumb);
+            }
+            button.append(key === 'red' ? '赤画面' : key || '背景なし');
+            button.addEventListener('click', () => {
+                dialog.close();
+                edit({ bg: key || null });
+            });
+            gallery.append(button);
+        }
+    }
+    dialog.showModal();
+});
+const currentPlan = () => makePlan(GAME_VERSION, scenes, drafts);
+$('export-plan').addEventListener('click', () => {
+    $('plan-menu').open = false;
+    download('RECAUSES_ADV_Plan.json', 'application/json', JSON.stringify(currentPlan(), null, 2));
+});
+$('export-markdown').addEventListener('click', () => {
+    $('plan-menu').open = false;
+    download('RECAUSES_ADV_Plan.md', 'text/markdown;charset=utf-8', toMarkdown(currentPlan(), scenes, sceneLabel, fieldNames));
+});
+$('open-plan').addEventListener('click', () => {
+    $('plan-menu').open = false;
+    $('plan-file').click();
+});
+$('plan-file').addEventListener('change', async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    event.target.value = '';
+    try {
+        const plan = JSON.parse(await file.text());
+        const imported = readPlan(plan, scenes, validateCut);
+        const first = imported.entries().next().value;
+        if (first) {
+            for (const [id, data] of imported) {
+                const scene = scenes.get(id);
+                history.push({ sceneId: id, index: 0, draft: drafts.get(id) ?? originalDraft(scene) });
+                drafts.set(id, data);
+            }
+            const [id, data] = first;
+            const base = scenes.get(id);
+            const firstEdit = data.cuts.findIndex((cut, index) => cut.note ||
+                cut.id !== originalId(base, index) || Object.keys(cut.data).some(key => cut.data[key] !== base.cuts[index]?.[key]));
+            openCut(id, Math.max(0, firstEdit));
+        }
+        setStatus('計画書を読み込みました。');
+    } catch (error) {
+        setStatus(error instanceof SyntaxError ? 'JSONを読み込めませんでした。' : error.message);
+    }
+});
+window.addEventListener('pagehide', stopPreview);
+
+selectTab($('tab-dialogue'));
+route.value = 'hiragi';
+selectRoute();
+setStatus();

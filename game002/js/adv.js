@@ -1,93 +1,137 @@
-const VER_ADV = "0.4.34"; // ヤマタノオロチ（yamata.webp）のスプライト登録と名前色を追加
+const VER_ADV = "0.4.36";
+
+function advPortraitGrid(key) {
+    if (key === 'hir_sokolov.webp') return { cols: 2, rows: 1 };
+    if (key === 'hir_sokolov_shadow.webp') return { cols: 1, rows: 1 };
+    if (key === 'yamata.webp') return { cols: 4, rows: 1 };
+    if (key === 'nurse.webp') return { cols: 5, rows: 2 };
+    if (['urashiina.webp', 'uraeiji.webp', 'monban.webp'].includes(key)) return { cols: 4, rows: 2 };
+    if (['igari01.webp', 'godai.webp', 'godaimo.webp', 'eiji.webp', 'tadashige.webp', 'casinoboss.webp'].includes(key)) {
+        return { cols: 4, rows: 3 };
+    }
+    return { cols: 4, rows: 4 };
+}
+
+const advSpeakers = [
+    ['猪狩 俊基', 'いがり としき', '#ff3366', ['猪狩']],
+    ['柊 千華', 'ひいらぎ ちか', '#cc33ff', ['柊']],
+    ['各務 栞', 'かがみ しおり', '#33ff33', ['各務']],
+    ['椎名 護', 'しいな まもる', '#33ccff', ['護', '護(裏)', '椎名', '裏椎名']],
+    ['神宮寺 恒成', 'じんぐうじ つねなり', '#ffcc00', ['神宮寺']],
+    ['椎名 衛二', 'しいな えいじ', '#00aaff', ['衛二', '衛二(裏)']],
+    ['椎名 忠重', 'しいな ただしげ', '#0055ff', ['忠重']],
+    ['桧山 ひより', 'ひやま ひより', '#ff99cc', ['桧山', '檜山', '看護師', 'ひやま']],
+    ['G・O・D・A・I', '', '#aaaaaa', ['GODAI']],
+    ['AI', '', '#dddddd', []],
+    ['科学文明軍 隊長', 'たいちょう', '#ff6600', ['科学文明軍隊長', 'ジョン・サクラダ']],
+    ['ヤマタノオロチ', '', '#ff0000', []]
+];
+
+function advSpeakerKey(name) {
+    return name.normalize('NFKC').replace(/\s+/g, '').toUpperCase();
+}
+
+const advSpeakerRegistry = new Map(advSpeakers.flatMap(([name, ruby, color, aliases]) =>
+    [name, ...aliases].map(alias => [advSpeakerKey(alias), { name, ruby, color }])));
+
+function advSpeakerStyle(name) {
+    return advSpeakerRegistry.get(advSpeakerKey(name)) ?? { name, ruby: '', color: '#00ffff' };
+}
+
+const advEffectDurations = Object.freeze({
+    shake: 30, slideOutLeft: 40, fadeIn: 60, whiteout: 50,
+    blackout: 36, fadeFromBlack: 42, flashRed: 20, flashWhite: 20, pulse: 90
+});
+
+function advEffectFrames(cut) {
+    if (cut.effectFrames !== undefined) return cut.effectFrames;
+    return Math.max(advEffectDurations[cut.effect] ?? 0, cut.maskBg ? cut.maskDelay ?? 90 : 0,
+        cut.flyby ? 40 : 0, cut.missileTurn ? 85 : 0, cut.visualFrames ?? 0) || 60;
+}
 
 class ADVManager {
-    constructor() {
+    constructor({ routeId, audio = true } = {}) {
+        this.routeId = routeId;
+        this.audio = audio;
         this.currentScenario = [];
         this.index = 0;
         this.isActive = false;
         this.onComplete = null;
-        this.assets = {}; 
+        this.assets = {};
+        this.imageRequests = new Map(); 
         this.textIndex = 0; 
         this.textTimer = 0; 
         this.textInterval = 3; 
-        this.shakeTimer = 0; 
         this.shakeAmount = 10; 
-        this.slideTimer = 0; 
         this.fadeTimer = 0; 
-        this.whiteoutAlpha = 0; 
-        this.whiteoutNextCalled = false; 
-        this.bgEffectTimer = 0; 
+        this.bgEffectTimer = 0;
+        this.visualTimer = 0;
         this.audioCtx = null; 
     }
 
-    preload(images, callback) {
-        if (!images || images.length === 0) {
-            callback();
-            return;
-        }
-
-        let loaded = 0;
-        const total = images.length;
-       
-        const checkComplete = () => {
-            loaded++;
-            if (loaded === total) callback();
-        };
-
-        images.forEach(imgSrc => {
-            const img = new Image();
-            img.src = `img/${imgSrc}`;
-            img.onload = () => {
-                this.assets[imgSrc] = img;
-                checkComplete();
-            };
-            img.onerror = () => {
-                console.error(`[ADVManager] 画像読み込み失敗: img/${imgSrc}`);
-                checkComplete();
-            };
-        });
+    loadImages(images) {
+        return Promise.all([...new Set(images)].map(name => {
+            if (!this.imageRequests.has(name)) {
+                const request = new Promise(resolve => {
+                    const image = new Image();
+                    image.onload = () => {
+                        this.assets[name] = image;
+                        resolve();
+                    };
+                    image.onerror = () => {
+                        console.warn(`[ADVManager] 画像読み込み失敗: img/${name}`);
+                        resolve();
+                    };
+                    const version = ['hiragi01.webp', 'hir_flight.webp', 'hiragi_jiki.webp', 'hir_fortress_boss.webp'].includes(name)
+                        ? '?v=2' : '';
+                    image.src = `img/${name}${version}`;
+                });
+                this.imageRequests.set(name, request);
+            }
+            return this.imageRequests.get(name);
+        }));
     }
 
-    start(scenarioData, onCompleteCallback) {
+    start(scenarioData, onCompleteCallback, startIndex = 0) {
         if (!scenarioData || scenarioData.length === 0) {
             if (onCompleteCallback) onCompleteCallback();
             return;
         }
         this.currentScenario = scenarioData;
-        this.index = 0;
         this.isActive = true;
         this.onComplete = onCompleteCallback;
-        this.textIndex = 0; 
-        this.shakeTimer = 0; 
-        this.slideTimer = 0; 
-        this.fadeTimer = 0; 
-        this.whiteoutAlpha = 0; 
-        this.whiteoutNextCalled = false; 
-        this.bgEffectTimer = 0; 
-        this.playSE(); 
+        this.showCut(startIndex);
+    }
+
+    showCut(index) {
+        clearTimeout(this.transitionTimeout);
+        this.index = index;
+        this.textIndex = 0;
+        this.textTimer = 0;
+        this.fadeTimer = 0;
+        this.transitionScheduled = false;
+        this.bgEffectTimer = 0;
+        this.visualTimer = 0;
+        this.playSE();
     }
 
     next() {
         if (!this.isActive) return;
-        this.index++;
-        if (this.index >= this.currentScenario.length) {
+        if (this.index + 1 >= this.currentScenario.length) {
+            clearTimeout(this.transitionTimeout);
             this.isActive = false;
-            if (this.onComplete) this.onComplete();
+            this.onComplete?.();
         } else {
-            this.textIndex = 0;
-            this.shakeTimer = 0;
-            this.slideTimer = 0; 
-            this.fadeTimer = 0; 
-            this.whiteoutAlpha = 0; 
-            this.whiteoutNextCalled = false; 
-            this.bgEffectTimer = 0; 
-            this.playSE(); 
+            this.showCut(this.index + 1);
         }
     }
 
     playSE() {
+        if (!this.audio) return;
         const msg = this.currentScenario[this.index];
        
+        if (msg?.sound) window.soundManager?.playSE(msg.sound);
+
         if (msg && msg.bgm) {
             if (typeof window.soundManager !== 'undefined') {
                 if (msg.bgm === 'stop') {
@@ -144,7 +188,7 @@ class ADVManager {
         }
     }
 
-    draw(ctx, canvas, isTransparent = false) {
+    draw(ctx, canvas, isTransparent = false, still = false) {
         if (!this.isActive) return;
         const currentMsg = this.currentScenario[this.index];
         const dpr = window.devicePixelRatio || 1;
@@ -163,11 +207,12 @@ class ADVManager {
         const dialogueWidth = gameWidth;
         const dialogueX = gameX;
        
-        const safeText = currentMsg.text || ''; 
-        const textLength = safeText.split('').length;
-        const lineCount = textLength / (dialogueWidth / 24); 
-        const dynamicHeight = Math.max(gameHeight * 0.2, lineCount * 24 + padding * 2 + 35); 
-       
+        const safeText = currentMsg.text || '';
+        ctx.font = '16px "Segoe UI", sans-serif';
+        const dialogueLines = this.dialogueLines(safeText, dialogueWidth - padding * 2, ctx);
+        const dynamicHeight = Math.min(gameHeight * 0.66,
+            Math.max(gameHeight * 0.2, 75 + Math.max(1, dialogueLines.length) * 24));
+
         const dialogueY = gameY + gameHeight - dynamicHeight; 
         const visualAreaHeight = gameHeight - dynamicHeight; 
 
@@ -186,27 +231,28 @@ class ADVManager {
         ctx.rect(gameX, gameY, gameWidth, gameHeight);
         ctx.clip();
        
+        const frame = this.visualTimer;
+        const duration = currentMsg.effectFrames ?? advEffectDurations[currentMsg.effect] ?? 60;
+        const progress = Math.min(1, frame / duration);
+        const strength = (currentMsg.effectStrength ?? 100) / 100;
+        const canAdvance = !still && currentMsg.advanceMode !== 'manual';
         let shakeX = 0;
         let shakeY = 0;
-        if (currentMsg.effect === 'shake' || this.shakeTimer > 0) {
-            if (this.shakeTimer === 0) this.shakeTimer = 30; 
-            this.shakeTimer--;
-            if (this.shakeTimer > 0) {
-                shakeX = (Math.random() - 0.5) * this.shakeAmount;
-                shakeY = (Math.random() - 0.5) * this.shakeAmount;
-            }
+        if (!still && currentMsg.effect === 'shake' && (currentMsg.effectFrames === undefined || frame < duration)) {
+            const amplitude = this.shakeAmount * strength;
+            shakeX = (Math.random() - 0.5) * amplitude;
+            shakeY = (Math.random() - 0.5) * amplitude;
         }
 
         let slideX = 0;
-        if (currentMsg.effect === 'slideOutLeft') {
-            this.slideTimer += 15; 
-            slideX = -this.slideTimer;
+        if (!still && currentMsg.effect === 'slideOutLeft') {
+            slideX = (currentMsg.effectFrames === undefined ? -15 * (frame + 1) : -gameWidth * 1.25 * progress) * strength;
         }
 
-        if (currentMsg.maskBg && currentMsg.bg) {
+        if (this.assets[currentMsg.maskBg] && this.assets[currentMsg.bg]) {
             const topBg = this.assets[currentMsg.bg]; 
             const bottomBg = this.assets[currentMsg.maskBg]; 
-            const delay = currentMsg.maskDelay || 90; 
+            const delay = currentMsg.effectFrames ?? currentMsg.maskDelay ?? 90;
 
             if (topBg && bottomBg) {
                 const bgRatio = topBg.width / topBg.height;
@@ -240,11 +286,8 @@ class ADVManager {
 
                 ctx.drawImage(maskCanvas, 0, 0, maskCanvas.width / dpr, maskCanvas.height / dpr);
 
-                this.bgEffectTimer++;
-                if (progress >= 1.0 && !this.whiteoutNextCalled) {
-                    this.whiteoutNextCalled = true;
-                    setTimeout(() => { this.next(); }, 300);
-                }
+                if (!still) this.bgEffectTimer++;
+                if (canAdvance && currentMsg.advanceMode === undefined && progress >= 1) this.scheduleNext();
             }
         } else if (currentMsg.bg) {
             if (currentMsg.bg === 'red') {
@@ -271,71 +314,54 @@ class ADVManager {
 
         let isWaiting = false;
         let charAlpha = 1.0;
-        if (currentMsg.delay || currentMsg.effect === 'fadeIn') {
+        if (!still && (currentMsg.delay || currentMsg.effect === 'fadeIn')) {
             const delay = currentMsg.delay || 0; 
             this.fadeTimer++;
             if (this.fadeTimer < delay) {
                 isWaiting = true; charAlpha = 0;
             } else if (currentMsg.effect === 'fadeIn') {
-                charAlpha = Math.min(1.0, (this.fadeTimer - delay) / 60); 
+                charAlpha = 1 - strength * (1 - Math.min(1, (this.fadeTimer - delay) / duration));
             }
         }
         ctx.globalAlpha = charAlpha; 
-
-        // ★修正: ヤマタノオロチの行数を登録
-        const getRows = (key) => {
-            if (key === 'yamata.webp') return 1; 
-            if (key === 'urashiina.webp' || key === 'nurse.webp' || key === 'uraeiji.webp' || key === 'monban.webp') return 2; 
-            if (key === 'igari01.webp' || key === 'godai.webp' || key === 'godaimo.webp' || key === 'eiji.webp' || key === 'tadashige.webp' || key === 'casinoboss.webp') return 3; 
-            if (key === 'shiina.webp' || key === 'cap.webp' || key === 'jingu.webp' || key === 'kagejingu.webp') return 4; 
-            return 4; 
-        };
-
-        // ★修正: ヤマタノオロチの列数を登録
-        const getCols = (key) => {
-            if (key === 'nurse.webp') return 5; 
-            if (key === 'yamata.webp') return 4; 
-            if (key === 'jingu.webp' || key === 'kagejingu.webp' || key === 'eiji.webp' || key === 'tadashige.webp' || key === 'uraeiji.webp' || key === 'monban.webp' || key === 'casinoboss.webp') return 4; 
-            return 4; 
-        };
 
         let mainDrawWidth = 0;
         let alignRight = true;
        
         if (currentMsg.character && this.assets[currentMsg.character]) {
             const mainImg = this.assets[currentMsg.character];
-            const msHeight = Math.floor(mainImg.height / getRows(currentMsg.character)) - 4; 
+            const { cols: mCols, rows: mRows } = advPortraitGrid(currentMsg.character);
+            const msHeight = Math.floor(mainImg.height / mRows) - 4;
             let mScale = 1.0;
            
             if (currentMsg.character === 'kagami.webp') mScale = 0.9; 
             else if (currentMsg.character === 'hiragi01.webp') mScale = 10 / 11;
             else if (currentMsg.character === 'eiji.webp' || currentMsg.character === 'uraeiji.webp') mScale = 1.1;
 
-            const mCols = getCols(currentMsg.character); 
             mainDrawWidth = (Math.floor(mainImg.width / mCols) - 2) * ((cssHeight * 0.50 * mScale) / msHeight);
 
             const isIgari = currentMsg.character === 'igari01.webp' || currentMsg.character === 'igari02.webp';
             const isShiina = currentMsg.character === 'shiina.webp' || currentMsg.character === 'urashiina.webp';
            
             let defaultRight = false;
-            if (window.selectedCharId === 'igari' && isIgari) defaultRight = true;
-            else if ((window.selectedCharId === 'shiina' || window.selectedCharId === 'mamoru') && isShiina) defaultRight = true;
-            else if (!window.selectedCharId && isIgari) defaultRight = true; 
+            const routeId = this.routeId ?? window.selectedCharId;
+            if (routeId === 'igari' && isIgari) defaultRight = true;
+            else if ((routeId === 'shiina' || routeId === 'mamoru') && isShiina) defaultRight = true;
+            else if (!routeId && isIgari) defaultRight = true;
 
             alignRight = currentMsg.isRight !== undefined ? currentMsg.isRight : defaultRight;
         }
 
         const charsToDraw = [
-            { key: currentMsg.character2, spIndex: currentMsg.spriteIndex2, isMain: false },
-            { key: currentMsg.character, spIndex: currentMsg.spriteIndex, isMain: true }
+            { key: currentMsg.character2, spIndex: currentMsg.spriteIndex2, position: currentMsg.characterPosition2, isMain: false },
+            { key: currentMsg.character, spIndex: currentMsg.spriteIndex, position: currentMsg.characterPosition, isMain: true }
         ];
 
         charsToDraw.forEach(cData => {
             if (!cData.key) return;
             const charImg = this.assets[cData.key];
             if (charImg && charImg.naturalWidth > 0) {
-                const cols = getCols(cData.key); 
-                let rows = getRows(cData.key);
+                const { cols, rows } = advPortraitGrid(cData.key);
                 const index = cData.spIndex || 0;
                
                 const bleedX = 1, bleedTop = 3, bleedBottom = 1;
@@ -372,6 +398,11 @@ class ADVManager {
                     drawX = alignRight ? mainDrawX - (refWidth * 0.45) : mainDrawX + (refWidth * 0.45);
                 }
 
+                if (cData.position === 'left') drawX = paddingLeft;
+                if (cData.position === 'center') drawX = gameX + (gameWidth - drawWidth) / 2;
+                if (cData.position === 'right') drawX = gameX + gameWidth * 0.95 - drawWidth;
+                if (cData.position) specificXOffset = 0;
+
                 ctx.imageSmoothingEnabled = false;
                 ctx.drawImage(
                     charImg, sx, sy, sWidth, sHeight, 
@@ -384,11 +415,7 @@ class ADVManager {
        
         ctx.globalAlpha = 1.0; 
 
-        const isMasking = currentMsg.maskBg && this.bgEffectTimer > 0;
-        const isWhiteouting = currentMsg.effect === 'whiteout' && this.whiteoutAlpha > 0;
-        const showTextWindow = !isWhiteouting && !isMasking; 
-
-        if (showTextWindow) {
+        {
             ctx.fillStyle = 'rgba(10, 10, 25, 0.7)'; 
             ctx.strokeStyle = '#ffffff';
             ctx.lineWidth = 4;
@@ -400,35 +427,7 @@ class ADVManager {
             ctx.fill(); ctx.stroke();
 
             if (currentMsg.speaker && !isWaiting) {
-                let speakerName = currentMsg.speaker;
-                let speakerRuby = "";
-                let nameColor = '#00ffff'; 
-
-                if (currentMsg.speaker === '猪狩') {
-                    speakerName = '猪狩 俊基'; speakerRuby = 'いがり としき'; nameColor = '#ff3366';
-                } else if (currentMsg.speaker === '柊') {
-                    speakerName = '柊 千華'; speakerRuby = 'ひいらぎ ちか'; nameColor = '#cc33ff';
-                } else if (currentMsg.speaker === '各務') {
-                    speakerName = '各務 栞'; speakerRuby = 'かがみ しおり'; nameColor = '#33ff33';
-                } else if (currentMsg.speaker === '護' || currentMsg.speaker === '護(裏)' || currentMsg.speaker === '椎名') {
-                    speakerName = '椎名 護'; speakerRuby = 'しいな まもる'; nameColor = '#33ccff';
-                } else if (currentMsg.speaker === '神宮寺') {
-                    speakerName = '神宮寺 恒成'; speakerRuby = 'じんぐうじ つねなり'; nameColor = '#ffcc00';
-                } else if (currentMsg.speaker === '衛二' || currentMsg.speaker === '衛二(裏)') {
-                    speakerName = '椎名 衛二'; speakerRuby = 'しいな えいじ'; nameColor = '#00aaff';
-                } else if (currentMsg.speaker === '忠重') {
-                    speakerName = '椎名 忠重'; speakerRuby = 'しいな ただしげ'; nameColor = '#0055ff';
-                } else if (currentMsg.speaker === '桧山' || currentMsg.speaker === '看護師') {
-                    speakerName = '桧山 ひより'; speakerRuby = 'ひやま ひより'; nameColor = '#ff99cc';
-                } else if (currentMsg.speaker === 'G・O・D・A・I') {
-                    speakerName = 'G・O・D・A・I'; speakerRuby = ''; nameColor = '#aaaaaa';
-                } else if (currentMsg.speaker === 'AI') {
-                    speakerName = 'AI'; speakerRuby = ''; nameColor = '#dddddd';
-                } else if (currentMsg.speaker === '科学文明軍隊長' || currentMsg.speaker === 'ジョン・サクラダ') { 
-                    speakerName = '科学文明軍 隊長'; speakerRuby = 'たいちょう'; nameColor = '#ff6600';
-                } else if (currentMsg.speaker === 'ヤマタノオロチ') { // ★追加：ヤマタノオロチの名前色設定
-                    speakerName = 'ヤマタノオロチ'; speakerRuby = ''; nameColor = '#ff0000';
-                }
+                const { name: speakerName, ruby: speakerRuby, color: nameColor } = advSpeakerStyle(currentMsg.speaker);
 
                 ctx.fillStyle = nameColor;
                 if (speakerRuby !== "") {
@@ -449,39 +448,47 @@ class ADVManager {
                     if (this.textIndex < safeText.length) this.textIndex++;
                 }
                
-                this.wrapText(ctx, safeText, dialogueX + padding, dialogueY + 65, dialogueWidth - (padding * 2), 24);
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(dialogueX + 5, dialogueY + 40, dialogueWidth - 10, Math.max(1, dynamicHeight - 41));
+                ctx.clip();
+                const visibleLines = Math.max(1, Math.floor((dynamicHeight - 64) / 24));
+                for (let line = 0; line < Math.min(visibleLines, dialogueLines.length); line++) {
+                    const label = line === visibleLines - 1 && dialogueLines.length > visibleLines
+                        ? dialogueLines[line].slice(0, -1) + '…' : dialogueLines[line];
+                    ctx.fillText(label, dialogueX + padding, dialogueY + 65 + line * 24);
+                }
+                ctx.restore();
 
-                ctx.fillStyle = (Math.floor(Date.now() / 500) % 2 === 0) ? '#fff' : 'transparent';
-                ctx.fillText('▼', dialogueX + dialogueWidth - 35, dialogueY + dynamicHeight - 15);
+                if (!currentMsg.visualFrames && currentMsg.advanceMode !== 'auto') {
+                    ctx.fillStyle = (Math.floor(Date.now() / 500) % 2 === 0) ? '#fff' : 'transparent';
+                    ctx.fillText('▼', dialogueX + dialogueWidth - 35, dialogueY + 23);
+                }
             }
-        } else if (!isWhiteouting && !isMasking) {
-            ctx.fillStyle = (Math.floor(Date.now() / 500) % 2 === 0) ? '#fff' : 'transparent';
-            ctx.font = '24px "Segoe UI", sans-serif';
-            ctx.fillText('▼', gameX + gameWidth - 40, gameY + gameHeight - 30);
         }
 
         if (currentMsg.item && this.assets[currentMsg.item]) {
             const itemImg = this.assets[currentMsg.item];
-            const boxSize = Math.min(gameWidth, visualAreaHeight) * 0.6; 
-            const boxX = gameX + (gameWidth - boxSize) / 2;
+            const boxSize = Math.min(gameWidth, visualAreaHeight) * 0.6 * (currentMsg.itemScale ?? 100) / 100;
             const boxY = gameY + (visualAreaHeight - boxSize) / 2;
+            const gutter = gameWidth * 0.045;
+            let boxX = gameX + (gameWidth - boxSize) / 2;
+            if (currentMsg.itemPosition === 'left') boxX = gameX + gutter;
+            if (currentMsg.itemPosition === 'right') boxX = gameX + gameWidth - boxSize - gutter;
 
-            ctx.fillStyle = 'rgba(10, 10, 25, 0.85)';
-            if(ctx.roundRect) {
+            if (currentMsg.itemFrame !== false) {
+                ctx.fillStyle = 'rgba(10, 10, 25, 0.85)';
                 ctx.beginPath();
-                ctx.roundRect(boxX, boxY, boxSize, boxSize, 10);
+                if (ctx.roundRect) ctx.roundRect(boxX, boxY, boxSize, boxSize, 10);
+                else ctx.rect(boxX, boxY, boxSize, boxSize);
                 ctx.fill();
-            } else {
-                ctx.fillRect(boxX, boxY, boxSize, boxSize);
+                ctx.strokeStyle = '#00ffff';
+                ctx.lineWidth = 2;
+                ctx.shadowColor = 'rgba(0, 243, 255, 0.8)';
+                ctx.shadowBlur = 15;
+                ctx.stroke();
+                ctx.shadowBlur = 0;
             }
-
-            ctx.strokeStyle = '#00ffff';
-            ctx.lineWidth = 2;
-           
-            ctx.shadowColor = 'rgba(0, 243, 255, 0.8)';
-            ctx.shadowBlur = 15;
-            ctx.strokeRect(boxX, boxY, boxSize, boxSize);
-            ctx.shadowBlur = 0; 
 
             let imgW = itemImg.naturalWidth;
             let imgH = itemImg.naturalHeight;
@@ -505,17 +512,61 @@ class ADVManager {
             ctx.drawImage(itemImg, imgX, imgY, drawW, drawH);
         }
 
-        if (currentMsg.effect === 'whiteout') {
-            this.whiteoutAlpha = Math.min(1.0, this.whiteoutAlpha + 0.02);
-            ctx.fillStyle = `rgba(255, 255, 255, ${this.whiteoutAlpha})`;
-            ctx.fillRect(gameX, gameY, gameWidth, gameHeight);
-
-            if (this.whiteoutAlpha >= 1.0 && !this.whiteoutNextCalled) {
-                this.whiteoutNextCalled = true;
-                setTimeout(() => { this.next(); }, 300);
+        if (!still && currentMsg.flyby) {
+            const broom = this.assets['hiragi_jiki.webp'];
+            if (broom?.naturalWidth) {
+                const t = Math.min(1, frame / (currentMsg.effectFrames ?? currentMsg.visualFrames ?? 40));
+                const length = Math.min(172, gameWidth * 0.36);
+                const width = length * broom.naturalWidth / broom.naturalHeight;
+                ctx.save();
+                ctx.translate(gameX + gameWidth * (-0.17 + 1.55 * t ** 1.55),
+                    gameY + visualAreaHeight * (0.64 - t * 0.28));
+                ctx.rotate(Math.PI * 0.39);
+                ctx.drawImage(broom, -width / 2, -length / 2, width, length);
+                ctx.restore();
             }
         }
-        ctx.restore(); 
+        if (!still && currentMsg.missileTurn) {
+            const missile = this.assets['hir_enemy_missile.webp'];
+            if (missile?.naturalWidth) {
+                const t = Math.min(1, frame / (currentMsg.effectFrames ?? 85));
+                ctx.save();
+                ctx.translate(gameX + gameWidth * (0.05 + 2.03 * t - 1.72 * t ** 2),
+                    gameY + visualAreaHeight * (0.56 - 0.30 * t));
+                ctx.rotate(-Math.PI / 2 - Math.PI * Math.min(1, Math.max(0, (t - 0.49) * 7)));
+                ctx.drawImage(missile, -14, -36, 28, 72);
+                ctx.restore();
+            }
+        }
+        if (!still) {
+            const effect = currentMsg.effect;
+            let opacity = 0;
+            let color = '255, 255, 255';
+            if (effect === 'whiteout' || effect === 'blackout') opacity = progress;
+            if (effect === 'fadeFromBlack') opacity = 1 - progress;
+            if (effect === 'blackout' || effect === 'fadeFromBlack') color = '0, 0, 0';
+            if (effect === 'flashRed' || effect === 'flashWhite') opacity = (1 - progress) * 0.64;
+            if (effect === 'flashRed') color = '255, 38, 60';
+            if (effect === 'pulse' && progress < 1) {
+                const cycles = Math.max(1, Math.min(3, Math.floor(duration / 45)));
+                opacity = (1 - Math.cos(progress * Math.PI * 2 * cycles)) * 0.16;
+            }
+            if (opacity > 0) {
+                ctx.fillStyle = 'rgba(' + color + ', ' + opacity * strength + ')';
+                ctx.fillRect(gameX, gameY, gameWidth, gameHeight);
+            }
+            this.visualTimer++;
+            if (canAdvance) {
+                if (currentMsg.visualFrames && currentMsg.advanceMode !== 'auto' && this.visualTimer >= (currentMsg.effectFrames ?? currentMsg.visualFrames)) {
+                    this.next();
+                } else if (currentMsg.advanceMode === 'auto' && this.visualTimer >= advEffectFrames(currentMsg) + (currentMsg.delay ?? 0)) {
+                    this.next();
+                } else if (effect === 'whiteout' && currentMsg.advanceMode === undefined && progress >= 1) {
+                    this.scheduleNext();
+                }
+            }
+        }
+        ctx.restore();
     }
 
     drawCyberMargin(ctx, cssWidth, cssHeight, gameX, gameY, gameWidth, gameHeight, placeText, timeText, visualAreaHeight, dynamicHeight, isTransparent) {
@@ -568,17 +619,25 @@ class ADVManager {
         }
     }
 
-    wrapText(ctx, text, x, y, maxWidth, lineHeight) {
-        let words = text.split('');
-        let line = '';
-        for (let n = 0; n < words.length; n++) {
-            let testLine = line + words[n];
-            if (ctx.measureText(testLine).width > maxWidth && n > 0) {
-                ctx.fillText(line, x, y); line = words[n]; y += lineHeight;
-            } else {
-                line = testLine;
+    scheduleNext() {
+        if (this.transitionScheduled) return;
+        this.transitionScheduled = true;
+        this.transitionTimeout = setTimeout(() => this.next(), 300);
+    }
+
+    dialogueLines(text, width, ctx) {
+        const lines = [];
+        for (const paragraph of text.split('\n')) {
+            let line = '';
+            for (const character of paragraph) {
+                if (line && ctx.measureText(line + character).width > width) {
+                    lines.push(line);
+                    line = '';
+                }
+                line += character;
             }
+            lines.push(line);
         }
-        ctx.fillText(line, x, y);
+        return lines;
     }
 }

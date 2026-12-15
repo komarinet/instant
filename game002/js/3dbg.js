@@ -159,6 +159,18 @@ class BGManager3D {
         this.isCoreTransitioning = true;
     }
 
+    prepareHiragiCity(assets) {
+        if (this.hiragiCity) return;
+        const visuals = window.HiragiCityVisuals;
+        this.hiragiCity = visuals.createCity(THREE, assets);
+        this.hiragiFortress = visuals.createFortress(THREE);
+    }
+
+    setHiragiFrame(timer, boss) {
+        this.hiragiTimer = timer;
+        this.hiragiBoss = boss;
+    }
+
     setStage(stageNum) {
         this.currentStage = stageNum;
         if (!this.ground || !this.ground.material) return;
@@ -179,9 +191,11 @@ class BGManager3D {
         }
 
         this.stageKey = stageKey;
+        this.scrollPaused = false;
+        this.setHiragiFrame(0, null);
 
         let visualMode = stageNum;
-        if (stageKey === 'kagami' || stageKey === 'stage1') visualMode = 1;
+        if (['kagami', 'stage1', 'hiragi_city'].includes(stageKey)) visualMode = 1;
         else if (stageKey === 'hiragi' || stageKey === 'stage2') visualMode = 2;
         else if (stageKey === 'godai' || stageKey === 'stage5') visualMode = 5;
         else if (stageKey === 'final' || stageKey === 'stage6') visualMode = 6;
@@ -299,13 +313,22 @@ class BGManager3D {
             }
         }
 
+        if (this.stageKey === 'hiragi_city' && this.hiragiCity) {
+            const width = this.canvas.clientWidth || window.innerWidth;
+            const height = this.canvas.clientHeight || window.innerHeight;
+            this.hiragiCity.draw(this.renderer, this.hiragiTimer || 0, width, height);
+            this.hiragiFortress.draw(this.renderer, this.hiragiBoss, width, height);
+            requestAnimationFrame((ts) => this.loop(ts));
+            return;
+        }
+
         if (this.stageKey === 'eiji') {
             requestAnimationFrame((ts) => this.loop(ts));
             return;
         }
 
         if (window.BG3DObjects) {
-            window.BG3DObjects.updateAnimations(this, delta);
+            window.BG3DObjects.updateAnimations(this, this.scrollPaused ? 0 : delta);
         }
 
         this.renderer.render(this.scene, this.camera);

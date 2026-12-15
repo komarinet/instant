@@ -1,4 +1,4 @@
-const VER_STG_COMMON = "0.1.4"; // バージョン更新（既存コードを維持したままスコアシステムを追記）
+const VER_STG_COMMON = "0.1.5";
 
 window.PlayerControllers = window.PlayerControllers || {};
 
@@ -56,14 +56,16 @@ class Player {
     draw(ctx, advManager) {
         if (this.invincibleTimer > 0 && Math.floor(Date.now() / 100) % 2 === 0) return; 
        
-        if (window.PlayerControllers[this.id] && window.PlayerControllers[this.id].draw) {
-            window.PlayerControllers[this.id].draw(this, ctx, advManager);
-        } else {
-            // 専用ファイルが無いキャラのデフォルト描画（三角形）
-            ctx.fillStyle = this.color; ctx.beginPath();
-            ctx.moveTo(this.x, this.y - this.size); ctx.lineTo(this.x - this.size, this.y + this.size); ctx.lineTo(this.x + this.size, this.y + this.size);
-            ctx.closePath(); ctx.fill();
-        }
+        const controller = window.PlayerControllers[this.id];
+        if (controller?.draw && controller.draw(this, ctx, advManager) !== false) return;
+
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.moveTo(this.x, this.y - this.size);
+        ctx.lineTo(this.x - this.size, this.y + this.size);
+        ctx.lineTo(this.x + this.size, this.y + this.size);
+        ctx.closePath();
+        ctx.fill();
     }
    
     shoot() {

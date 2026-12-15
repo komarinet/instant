@@ -48,6 +48,21 @@
         .char-btn { padding: 10px; width: calc(50% - 15px); font-size: 1rem; border-color: #00ffff; }
         .char-btn.selected { background: #00ffff; color: #000; }
         #char-preview { margin-top: 20px; padding: 15px; border: 1px solid #333; width: 80%; max-width: 350px; text-align: center; height: 120px; }
+        #stage-guide-screen { box-sizing: border-box; padding: 12px; overflow-y: auto; }
+        #stage-guide-screen h2 { margin: 0 0 8px; }
+        #stage-guide-screen ul { box-sizing: border-box; width: min(100%, 370px); padding-inline-start: 1.4em; margin: 0; }
+        #stage-guide-screen li { margin: 0.45em 0; line-height: 1.45; }
+        #stage-guide-screen strong { color: #00ffff; }
+        @media (max-height: 420px) {
+            #stage-guide-screen { font-size: 0.9rem; }
+            #stage-guide-screen button { padding-block: 8px; margin: 5px; }
+        }
+        #game-version { color: #aaa; font-size: 0.85rem; margin-top: 0.6rem; }
+        #open-editor { padding: 10px 20px; width: 60%; max-width: 200px; font-size: 0.9rem; border-color: #00ffff; }
+        @media (max-height: 400px) {
+            #title-screen h1 { margin: 0 0 8px; }
+            #title-screen button { margin: 4px; padding-block: 8px; }
+        }
         #stage-list button { border-color: #ffaa00; width: 100%; margin: 5px 0;}
     </style>
 </head>
@@ -60,6 +75,8 @@
         <h1>RE:CAUSES</h1>
         <button onclick="changeScreen('char-select-screen')">START GAME</button>
         <button onclick="openSoundtrack()" style="font-size: 0.9rem; padding: 10px 20px; width: 60%; max-width: 200px; margin-top: 10px; border-color: #00ffff;">SOUNDTRACK</button>
+        <button id="open-editor" type="button" onclick="location.href='editor.html'">イベントエディター</button>
+        <span id="game-version"></span>
     </div>
 
     <div id="soundtrack-screen" class="screen hidden">
@@ -90,7 +107,7 @@
             <div id="preview-desc" style="font-size: 0.8rem; margin: 5px 0; color: #aaa;"></div>
             <div id="preview-weapon" style="font-size: 0.9rem; color: #ff3366;"></div>
         </div>
-        <button style="margin-top:20px; border-color:#fff;" onclick="goToStageSelect()">DECIDE</button>
+        <button style="margin-top:20px; border-color:#fff;" onclick="confirmCharacter()">DECIDE</button>
         <button style="border:none; text-decoration:underline; padding:5px;" onclick="changeScreen('title-screen')">Back</button>
     </div>
 
@@ -106,6 +123,22 @@
         </div>
         <button style="margin-top:20px; border:none; text-decoration:underline; padding:5px;" onclick="changeScreen('char-select-screen')">Back</button>
     </div>
+
+    <div id="loading-screen" class="screen hidden">
+        <p role="status">ステージを読み込んでいます…</p>
+        <button type="button" id="loading-back">ステージ選択に戻る</button>
+    </div>
+
+    <section id="stage-guide-screen" class="screen hidden" aria-labelledby="stage-guide-title">
+        <h2 id="stage-guide-title">ステージ1の操作</h2>
+        <ul>
+            <li><strong>移動</strong>　画面に触れたまま指を滑らせます。</li>
+            <li><strong>ショット</strong>　攻撃は自動です。</li>
+            <li><strong>TARGET CLOSE</strong>　敵や敵弾に近づくとショットが変化します。</li>
+            <li id="stage-guide-bomb"><strong>奥義</strong>　画面の「奥義」を押すと、残り回数を使って発動します。</li>
+        </ul>
+        <button type="button" id="stage-guide-start">戦闘を始める</button>
+    </section>
 
     <canvas id="bgCanvas"></canvas>
     <canvas id="gameCanvas"></canvas>
@@ -133,6 +166,8 @@
 <script src="js/player_shiina.js"></script>
 <script src="js/stg_core.js"></script>
 <script src="js/stg_kagami.js"></script>
+<script src="js/hiragi_city_visuals.js"></script>
+<script src="js/stg_hiragi_city.js"></script>
 <script src="js/stg_hiragi.js"></script>
 <script src="js/stg_shiina.js"></script>
 <script src="js/stg_jingu.js"></script>
