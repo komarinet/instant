@@ -175,7 +175,10 @@ window.startGame = async function(stageNum) {
     gameState = 'LOADING';
     window.changeScreen('loading-screen');
     loadingBack.focus();
-    await Promise.all([prepareStage(selectedCharId, stageNum), prepareBackground()]);
+    const coast = selectedCharId === 'hiragi' && typeof THREE !== 'undefined'
+        ? import('./hiragi-coast.js?v=0125').then(m => m.preload()).catch(() => null)
+        : null;
+    await Promise.all([prepareStage(selectedCharId, stageNum), prepareBackground(), coast]);
     if (request !== stageRequest) return;
     if (selectedCharId === 'hiragi' && !getGlobal('scenarios', {}).hiragi?.[stageNum]?.stgId) {
         gameState = 'UI';

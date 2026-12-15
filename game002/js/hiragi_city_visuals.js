@@ -131,6 +131,7 @@
     }
 
     function createCity(T, assets) {
+        if (window.HiragiCoast) return window.HiragiCoast.create(viewAt);
         const scene = new T.Scene();
         scene.background = new T.Color(groundColor);
         scene.fog = new T.Fog('#6e7e8b', 235, 860);
