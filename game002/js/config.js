@@ -1,4 +1,4 @@
-export const GAME_VERSION = '0.12.4';
+export const GAME_VERSION = '0.12.5';
 export const VER_CONFIG = "0.2.1";
 export const HIRAGI_PLAYER_IMAGE = 'hiragi_jiki.webp';
 

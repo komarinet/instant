@@ -1,4 +1,4 @@
-import { GAME_VERSION, combatImages, fighterImages, imagesToPreload3D } from './config.js';
+import { GAME_VERSION, combatImages, fighterImages, imagesToPreload3D } from './config.js?v=0125';
 import { soundManager } from './audio.js';
 import * as ui from './ui.js';
 import * as st from './soundtrack.js';
@@ -175,10 +175,10 @@ window.startGame = async function(stageNum) {
     gameState = 'LOADING';
     window.changeScreen('loading-screen');
     loadingBack.focus();
-    const coast = selectedCharId === 'hiragi' && typeof THREE !== 'undefined'
+    const coast = selectedCharId === 'hiragi' && stageNum === 1 && typeof THREE !== 'undefined'
         ? import('./hiragi-coast.js?v=0125').then(m => m.preload()).catch(() => null)
         : null;
-    await Promise.all([prepareStage(selectedCharId, stageNum), prepareBackground(), coast]);
+    await Promise.all([prepareStage(selectedCharId, stageNum), prepareBackground(), coast && Promise.race([coast, new Promise(resolve => setTimeout(resolve, 6500))])]);
     if (request !== stageRequest) return;
     if (selectedCharId === 'hiragi' && !getGlobal('scenarios', {}).hiragi?.[stageNum]?.stgId) {
         gameState = 'UI';

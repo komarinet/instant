@@ -374,44 +374,53 @@
         slab(opening, 181, 108, 17, 0.7, 0.12, 0, pit, [pit]);
         scene.add(opening, model);
 
-        const lip = slab(model, 188, 111, 19, 0, 30, 5.5, concrete[0], [concrete[2], concrete[3], concrete[1]]);
-        slab(model, 166, 92, 15, 29, 4, 1, concrete[4], [concrete[2]]);
-        slab(model, 119, 72, 9, 33, 7, 3, concrete[0], [concrete[2], concrete[3]]);
-        slab(model, 75, 47, 6, 40, 7, 3, concrete[1], [concrete[2]]);
-        slab(model, 45, 30, 5, 47, 12, 2, concrete[4], [concrete[2], concrete[1]]);
-        box(model, dark, 0, 53, 14.6, 35, 5, 0.9);
-        box(model, purple, 0, 52, 15.15, 23, 0.45, 0.3);
+        let pulse;
+        if (window.HiragiCitadel) {
+            const citadel = window.HiragiCitadel;
+            citadel.traverse(part => {
+                if (part.material?.name === 'Pulse') pulse = part.material;
+            });
+            model.add(citadel);
+        } else {
+            const lip = slab(model, 188, 111, 19, 0, 30, 5.5, concrete[0], [concrete[2], concrete[3], concrete[1]]);
+            slab(model, 166, 92, 15, 29, 4, 1, concrete[4], [concrete[2]]);
+            slab(model, 119, 72, 9, 33, 7, 3, concrete[0], [concrete[2], concrete[3]]);
+            slab(model, 75, 47, 6, 40, 7, 3, concrete[1], [concrete[2]]);
+            slab(model, 45, 30, 5, 47, 12, 2, concrete[4], [concrete[2], concrete[1]]);
+            box(model, dark, 0, 53, 14.6, 35, 5, 0.9);
+            box(model, purple, 0, 52, 15.15, 23, 0.45, 0.3);
 
-        for (let i = 0; i < lip.length; i++) {
-            const a = lip[i], b = lip[(i+1) % lip.length];
-            const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
-            const rail = box(model, concrete[3], (a[0]+b[0])/2, 33.4, (a[1]+b[1])/2, span - 1, 3, 2.1);
-            rail.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]);
-            const tracer = box(model, purple, (a[0]+b[0])/2 * 1.018, 28, (a[1]+b[1])/2 * 1.018, span - 5, 0.45, 0.36);
-            tracer.rotation.y = rail.rotation.y;
-        }
-        for (const x of [-72, -25, 25, 72]) {
-            const rib = box(model, concrete[4], x, 16, 53, 5.4, 34, 6);
-            rib.rotation.x = -0.14;
-            const light = box(model, purple, x, 15.6, 56.4, 0.55, 27, 0.25);
-            light.rotation.x = rib.rotation.x;
-        }
-        for (const side of [-1, 1]) {
-            box(model, dark, side * 49, 8.8, 55.1, 31, 12, 1.3);
-            box(model, concrete[2], side * 49, 8.1, 55.9, 28, 8.1, 0.6);
-            box(model, purple, side * 49, 14.1, 55.95, 17, 0.46, 0.2);
-            box(model, concrete[2], side * 56, 37, -15, 14, 8, 27);
-            box(model, concrete[4], side * 56, 41.5, -15, 12, 1.8, 22);
-            const mast = new T.Mesh(new T.CylinderGeometry(0.2, 1, 15, 7), dark);
-            mast.position.set(side * 13, 65.5, -6);
-            model.add(mast);
-            box(model, purple, side * 13, 71, -6, 0.8, 0.7, 0.8);
-        }
-        const rng = random(7);
-        for (let i = 0; i < 16; i++) {
-            const side = i < 8 ? -1 : 1;
-            const x = side * (33 + (i % 4) * 10), z = (i % 8 < 4 ? -30 : 31) + rng() * 8;
-            box(model, concrete[i % 2], x, 35, z, 3 + rng() * 7, 2 + rng() * 3, 4 + rng() * 7);
+            for (let i = 0; i < lip.length; i++) {
+                const a = lip[i], b = lip[(i+1) % lip.length];
+                const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
+                const rail = box(model, concrete[3], (a[0]+b[0])/2, 33.4, (a[1]+b[1])/2, span - 1, 3, 2.1);
+                rail.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]);
+                const tracer = box(model, purple, (a[0]+b[0])/2 * 1.018, 28, (a[1]+b[1])/2 * 1.018, span - 5, 0.45, 0.36);
+                tracer.rotation.y = rail.rotation.y;
+            }
+            for (const x of [-72, -25, 25, 72]) {
+                const rib = box(model, concrete[4], x, 16, 53, 5.4, 34, 6);
+                rib.rotation.x = -0.14;
+                const light = box(model, purple, x, 15.6, 56.4, 0.55, 27, 0.25);
+                light.rotation.x = rib.rotation.x;
+            }
+            for (const side of [-1, 1]) {
+                box(model, dark, side * 49, 8.8, 55.1, 31, 12, 1.3);
+                box(model, concrete[2], side * 49, 8.1, 55.9, 28, 8.1, 0.6);
+                box(model, purple, side * 49, 14.1, 55.95, 17, 0.46, 0.2);
+                box(model, concrete[2], side * 56, 37, -15, 14, 8, 27);
+                box(model, concrete[4], side * 56, 41.5, -15, 12, 1.8, 22);
+                const mast = new T.Mesh(new T.CylinderGeometry(0.2, 1, 15, 7), dark);
+                mast.position.set(side * 13, 65.5, -6);
+                model.add(mast);
+                box(model, purple, side * 13, 71, -6, 0.8, 0.7, 0.8);
+            }
+            const rng = random(7);
+            for (let i = 0; i < 16; i++) {
+                const side = i < 8 ? -1 : 1;
+                const x = side * (33 + (i % 4) * 10), z = (i % 8 < 4 ? -30 : 31) + rng() * 8;
+                box(model, concrete[i % 2], x, 35, z, 3 + rng() * 7, 2 + rng() * 3, 4 + rng() * 7);
+            }
         }
         scene.add(new T.HemisphereLight('#d7ddff', '#514052', 1.75));
         const sun = new T.DirectionalLight('#fff0e4', 2);
@@ -426,6 +435,11 @@
                 const death = boss.isDying ? boss.deathTimer / 48 : 0;
                 model.visible = reveal > 0 && death < 0.88;
                 model.position.y = -74 * (1 - reveal) - death * 14;
+                if (pulse) {
+                    const ignition = clamp((frame - 60) / 58);
+                    const flash = Math.exp(-Math.pow((frame - 117) / 9, 2));
+                    pulse.emissiveIntensity = .08 + ignition * 1.3 + flash * 2.6;
+                }
                 const open = clamp(frame / 34);
                 opening.scale.set(0.65 + 0.35 * open, 1, 0.65 + 0.35 * open);
                 pit.opacity = 0.94 * open;
@@ -530,6 +544,47 @@
         }
     }
 
+    // Broken pavement stays outside the silhouette. Debris follows the existing boss clock.
+    const shards = Array.from({length: 53}, (_,i) => {
+        const r = random(i*911 + 92173);
+        return {angle: (i + r())*Math.PI*2/53, delay: 6+r()*68,
+            lift: .09+r()*.29, length: .045+r()*.12, width: .02+r()*.05};
+    });
+
+    function rupture(ctx, boss) {
+        const f = boss.riseFrame;
+        if (f <= 0 || f > 175) return;
+        const intensity = Math.sin(Math.PI*clamp(f/154));
+        ctx.save();
+        ctx.scale(boss.size, boss.size);
+        const aura = ctx.createRadialGradient(0,.29,.28,0,.29,1.29);
+        aura.addColorStop(0,'rgba(130,45,250,0)');
+        aura.addColorStop(.69,'rgba(185,94,255,' + .35*intensity + ')');
+        aura.addColorStop(1,'rgba(144,89,255,0)');
+        ctx.fillStyle = aura;
+        ctx.fillRect(-1.4,-.68,2.8,1.98);
+        ctx.globalAlpha *= clamp((156-f)/36);
+        for (const a of shards) {
+            const age = clamp((f-a.delay)/57);
+            if (!age) continue;
+            const x = Math.cos(a.angle), y = Math.sin(a.angle);
+            if (y < .46 && Math.abs(x) < .91) continue;
+            const jump = 4*age*(1-age);
+            ctx.save();
+            ctx.translate(x*(1+age*.26),.32+y*(.32+age*.19)-jump*a.lift);
+            ctx.rotate(a.angle+age*2.1);
+            ctx.scale(a.length,a.width);
+            ctx.fillStyle = '#363340';
+            outline(ctx,[[-.54,.6],[-.4,-.23],[.39,-.3],[.52,.45],[.24,.83]]);
+            ctx.fill();
+            ctx.fillStyle = x>0 ? '#938a91' : '#b5acaa';
+            outline(ctx,[[-.54,.23],[-.4,-.5],[.39,-.72],[.52,.12],[.24,.41]]);
+            ctx.fill();
+            ctx.restore();
+        }
+        ctx.restore();
+    }
+
     function drawFortress(ctx, boss, three) {
         drawFractures(ctx, boss, three);
         if (!three) {
@@ -548,6 +603,7 @@
                 ctx.restore();
             }
         }
+        rupture(ctx, boss);
         drawDust(ctx, boss);
         return true;
     }

@@ -6,9 +6,13 @@ const loader = new GLTFLoader();
 const read = name => loader.loadAsync('models/hiragi-' + name + '.glb?v=0125')
     .then(file => file.scene).catch(() => null);
 
-export async function preload() {
-    const city = await read('city');
-    if (city) window.HiragiCoast = { create: view => create(city,view) };
+let loading;
+export function preload() {
+    loading ??= Promise.all([read('city'),read('fortress')]).then(([city,fortress])=>{
+        if (city) window.HiragiCoast = { create: view => create(city,view) };
+        if (fortress) window.HiragiCitadel = fortress;
+    });
+    return loading;
 }
 
 function seeded(seed) {
