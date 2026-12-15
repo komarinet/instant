@@ -37,7 +37,7 @@ function create(library, viewAt) {
     const tint = new T.Color();
     const blocks = new Map();
     const pools = new Map();
-    const plane = new T.PlaneGeometry(560,280).rotateX(-Math.PI/2);
+    const plane = new T.PlaneGeometry(1680,280).rotateX(-Math.PI/2);
     const sea = new T.ShaderMaterial({
         uniforms:{clock:{value:0}},
         vertexShader:`varying vec3 p;
@@ -159,9 +159,20 @@ function create(library, viewAt) {
                 }
             }
             if(i===1){
-                box(-80,0,12,280,2,15,'#637784');
+                box(-110,0,12,340,2,15,'#637784');
+                // Connect the span to the east-west street with a sloped approach.
+                const incline=-Math.atan2(13,120);
+                box(120,0,5.5,121,2,12,'#687886');
+                props[props.length-1].push(incline);
+                for(const x of [24,51,88,120]){
+                    const h=x<60?11:(180-x)*13/120-2;
+                    box(x,0,h/2,3,h,9,'#95a8b3');
+                }
+                for(let j=-275;j<60;j+=10)box(j,0,13.1,5,.1,.42,'#ffdc87');
                 for(const s of [-1,1]){
-                    box(-80,s*7,13,280,1,1,'#e7e1d2');
+                    box(-110,s*7,13,340,1,1,'#e7e1d2');
+                    box(120,s*5.8,6.65,121,.65,.6,'#d5dadb');
+                    props[props.length-1].push(incline);
                     for(const x of [-120,-39]){
                         box(x,s*7,23,3,46,3,'#e7e1d2');
                         for(let k=-3;k<=3;k++)if(k){
@@ -205,6 +216,26 @@ function create(library, viewAt) {
                     rect(side*56,j,1,3,'#ffbc5a');
                 }
             }
+            if(i===15||i===16){
+                for(const side of [-1,1]){
+                    for(let j=0;j<4;j++){
+                        const y=j*35+12;
+                        rect(side*38,y,20,30,'#57616e');
+                        for(let n=-4;n<=4;n++)rect(side*38,y+n*3,17,1.5,'#8b939a');
+                        box(side*49,y,1.2,2,2.4,30,'#a4afba');
+                    }
+                    for(let j=0;j<3;j++){
+                        const y=j*42+23;
+                        g.strokeStyle='#c1c2bb';
+                        g.lineWidth=1.6;
+                        g.beginPath();
+                        g.moveTo(14*side,y+5);
+                        g.lineTo(8*side,y);
+                        g.lineTo(2*side,y+5);
+                        g.stroke();
+                    }
+                }
+            }
             if(i===16||i===17){
                 g.save();
                 g.translate(0,(i-16)*280-11);
@@ -234,6 +265,8 @@ function create(library, viewAt) {
         for(let k=0;k<5200;k++)rect(rand()*560-280,rand()*280-140,.9,.9,'#202d3c26');
         const map=new T.CanvasTexture(tile);
         map.colorSpace=T.SRGBColorSpace;
+        map.wrapS=T.RepeatWrapping;
+        map.repeat.x=3;
         const ground=new T.Mesh(plane,new T.MeshBasicMaterial({map}));
         ground.position.z=z;
         group.add(ground);
@@ -259,7 +292,16 @@ function create(library, viewAt) {
         cloud.position.set(108*Math.cos(j*2.26),111,-j*260-65);
         scene.add(cloud);
     }
-    let last=-99;
+    let last=-99, lastZ=Infinity, lastAspect=0;
+    const frustum=new T.Frustum(), bounds=new T.Sphere(), matrix=new T.Matrix4();
+    // Pad for motion between visibility updates, including the moving look-at target.
+    function inView([key,x,y,z,w,h,d]){
+        const geo=parts.get(key)[0];
+        if(!geo.boundingSphere)geo.computeBoundingSphere();
+        bounds.center.set(x,y+geo.boundingSphere.center.y*h,z);
+        bounds.radius=42+geo.boundingSphere.radius*Math.max(w,h,d);
+        return frustum.intersectsSphere(bounds);
+    }
     function refresh(index){
         for(const [k,b] of blocks)if(k<index-1||k>index+3){
             scene.remove(b.group);
@@ -268,10 +310,13 @@ function create(library, viewAt) {
             b.group.children.forEach(o=>{if(o.geometry!==plane)o.geometry.dispose()});
             blocks.delete(k);
         }
+        camera.updateMatrixWorld();
+        frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
         const batches=new Map();
         for(let k=index-1;k<=index+3;k++){
             if(!blocks.has(k))blocks.set(k,block(k));
             for(const item of blocks.get(k).props){
+                if(!inView(item))continue;
                 if(k>=index+2&&['leaf','cube'].includes(item[0]))continue;
                 if(!batches.has(item[0]))batches.set(item[0],[]);
                 batches.get(item[0]).push(item);
@@ -303,12 +348,18 @@ function create(library, viewAt) {
     }
     return {draw(renderer,timer,w,h){
         const view=viewAt(timer);
-        if(last!==view.index){refresh(view.index);last=view.index}
+
         sea.uniforms.clock.value=timer*.024;
         camera.position.set(view.x,view.y,view.z);
         camera.lookAt(view.tx,0,view.tz);
         camera.aspect=w/h;
         camera.updateProjectionMatrix();
+        if(last!==view.index||Math.abs(lastZ-view.z)>18||camera.aspect!==lastAspect){
+            refresh(view.index);
+            last=view.index;
+            lastZ=view.z;
+            lastAspect=camera.aspect;
+        }
         renderer.render(scene,camera);
     }};
 }

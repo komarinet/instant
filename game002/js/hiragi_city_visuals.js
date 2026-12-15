@@ -356,7 +356,12 @@
             }
             geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
             geometry.computeVertexNormals();
-            parent.add(new T.Mesh(geometry, [...walls, topMat]));
+            if (walls.every(material => material === topMat)) {
+                geometry.clearGroups();
+                parent.add(new T.Mesh(geometry, topMat));
+            } else {
+                parent.add(new T.Mesh(geometry, [...walls, topMat]));
+            }
             return high;
         }
 

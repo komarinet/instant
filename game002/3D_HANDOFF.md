@@ -59,3 +59,9 @@ Blender の Z-up からゲームの Three.js Y-up へ変換し、地面基準、
 - Sites の静的配信設定は元が `.openai/hosting.json` の `static.directory: dist`。GitHub の `game002/` が同じ中身を配信する。復元時はサイト配信元の `dist/` として戻す。Sites の公開履歴、共有・アクセス制御、ホスティング設定はサービス側に残る。
 - カメラ用の設定や素材、シナリオ、ADV エディターを含む。エディターで編集中の変更は画面内の状態で、書き出し済みの個別 JSON / Markdown とブラウザー内の未書き出し編集はこのソースに含まれない。外部にある制作原本・作品データは別途管理する。
 - カメラや地形のコードとアトラスは今回のゲーム本体に含まれる。以前から GitHub にある MP3 20 本は既存リンクとの互換のため残し、Sites の保存対象 205 ファイルと区別する。
+
+## GitHub 版 v0.12.5 への申し送り
+
+基準は komarinet/instant の 3044638db670f875fca8736a3c7b769c46fda33f。上記は v0.12.4 の記録。柊編ステージ1の最新実装は GitHub の game002 にある。Sites の編集元は v0.12.4 のまま。Sites で次の編集を始める前に、Sites の変更を退避し、GitHub の最新 game002 と差分を比較して dist に反映する。特に index.html、js/{config,main,hiragi_city_visuals,hiragi-coast,hiragi-gltf159}.js、models/hiragi-{city,fortress}.glb を一緒に移す。制作用の本書は配信不要。既存の dist 配信設定を保ち、キャッシュキー、GLBの相対URL、縦画面・WebGLと2Dを確認後に公開する。旧 dist からの一括上書きは避ける。
+
+Three.js r159 のグローバルに接続した同版の GLTFLoader を柊1の読込時だけ使う。通信失敗時は既存の立体表示、WebGL初期化失敗時は従来のCanvasへ戻る。viewAt と区画長、riseFrame、戦闘側の描画領域は継続使用。新しい区画は hiragi-coast.js の block、表示範囲とインスタンスは refresh、要塞は hiragi_city_visuals.js で管理。GLB は配信用の実ファイル。Blender原本、生成コード、検証結果は komarinet/3d-skill-studio の checkpoints/recauses-3d-hiragi-stage1 から復旧する。復旧後の out/recauses-3d-hiragi-stage1/qa で blender -b --factory-startup -P atelier.py -- city または -- fortress を実行する。
