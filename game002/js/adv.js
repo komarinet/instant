@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.42";
+const VER_ADV = "0.4.43";
 
 function advPortraitGrid(key) {
     if (key === 'hir_sokolov.webp') return { cols: 2, rows: 1 };
@@ -439,7 +439,9 @@ class ADVManager {
 
         const charsToDraw = advPortraitActors(currentMsg, this.routeId ?? window.selectedCharId);
         const column = { left: 0, center: 1, right: 2 };
-        const slotWidth = gameWidth / 3;
+        // Portraits may overlap like a visual novel; keep stable, evenly spaced anchors.
+        const portraitWidth = gameWidth * 0.50;
+        const anchors = [0.25, 0.50, 0.75];
         charsToDraw.forEach(cData => {
             if (!cData.key) return;
             const charImg = this.assets[cData.key];
@@ -458,11 +460,11 @@ class ADVManager {
                 else if (cData.key === 'hiragi01.webp') charScale = 10 / 11;
                 else if (cData.key === 'eiji.webp' || cData.key === 'uraeiji.webp') charScale = 1.1;
 
-                const scale = Math.min(cssHeight * 0.50 * charScale / sHeight,
-                    slotWidth / sWidth, visualAreaHeight / sHeight);
+                const scale = Math.min(visualAreaHeight * 0.96 * charScale / sHeight,
+                    portraitWidth / sWidth, visualAreaHeight / sHeight);
                 const drawHeight = sHeight * scale;
                 const drawWidth = sWidth * scale;
-                const drawX = gameX + (column[cData.position] + 0.5) * slotWidth - drawWidth / 2;
+                const drawX = gameX + anchors[column[cData.position]] * gameWidth - drawWidth / 2;
 
                 let exitX = 0;
                 let stripesGone = 0;
