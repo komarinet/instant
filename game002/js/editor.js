@@ -374,6 +374,7 @@ async function preview(mode = 'still') {
     }
     const interval = 1000 / 60;
     let nextFrame;
+    let lastPage = 0;
     let lastIndex = selected;
     let cutStarted;
     function advance(time) {
@@ -392,9 +393,13 @@ async function preview(mode = 'still') {
         const cut = edits[display.index];
         drawPreview(false);
         if (token !== requestId || display.index !== lastIndex) return;
+        if (lastPage !== display.page) {
+            lastPage = display.page;
+            cutStarted = time;
+        }
         const duration = advEffectFrames(cut);
-        const hold = (Math.max(1800, (cut.text?.length ?? 0) * 75 + 800, duration * interval) + (cut.delay ?? 0) * interval);
-        if (mode === 'single' && time - cutStarted >= (duration + (cut.delay ?? 0)) * interval + 330) selectCut(startIndex);
+        const hold = (Math.max(1800, display.pageLength * 75 + 800, duration * interval) + (cut.delay ?? 0) * interval);
+        if (mode === 'single' && display.pageCount === 1 && time - cutStarted >= (duration + (cut.delay ?? 0)) * interval + 330) selectCut(startIndex);
         if (mode !== 'sequence' || cut.advanceMode === 'manual') return;
         const rendererAdvances = cut.advanceMode === 'auto' || cut.visualFrames || cut.effect === 'whiteout'
             || (display.assets[cut.maskBg] && display.assets[cut.bg]);
@@ -522,6 +527,15 @@ function openCut(sceneId, index) {
     selectCut(Math.min(index, draft().cuts.length - 1));
 }
 
+// Tap the still preview to review every page without changing the selected cut.
+canvas.addEventListener('click', () => {
+    if (!manager?.isActive || manager.pageCount < 2) return;
+    if (playing) manager.next();
+    else {
+        manager.page = (manager.page + 1) % manager.pageCount;
+        drawPreview(true);
+    }
+});
 route.addEventListener('change', selectRoute);
 scenePicker.addEventListener('change', selectScene);
 $('cut-picker').addEventListener('change', event => selectCut(event.target.selectedIndex));

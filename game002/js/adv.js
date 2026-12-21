@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.37";
+const VER_ADV = "0.4.38";
 
 function advPortraitGrid(key) {
     if (key === 'hir_sokolov.webp') return { cols: 2, rows: 1 };
@@ -59,9 +59,6 @@ class ADVManager {
         this.onComplete = null;
         this.assets = {};
         this.imageRequests = new Map(); 
-        this.textIndex = 0; 
-        this.textTimer = 0; 
-        this.textInterval = 3; 
         this.shakeAmount = 10; 
         this.fadeTimer = 0; 
         this.bgEffectTimer = 0;
@@ -106,8 +103,10 @@ class ADVManager {
     showCut(index) {
         clearTimeout(this.transitionTimeout);
         this.index = index;
-        this.textIndex = 0;
-        this.textTimer = 0;
+        this.page = 0;
+        this.pageCount = 1;
+        this.pageFrames = 0;
+        this.layout = null;
         this.fadeTimer = 0;
         this.transitionScheduled = false;
         this.bgEffectTimer = 0;
@@ -117,6 +116,13 @@ class ADVManager {
 
     next() {
         if (!this.isActive) return;
+        if (this.page + 1 < this.pageCount) {
+            clearTimeout(this.transitionTimeout);
+            this.transitionScheduled = false;
+            this.page++;
+            this.pageFrames = 0;
+            return;
+        }
         if (this.index + 1 >= this.currentScenario.length) {
             clearTimeout(this.transitionTimeout);
             this.isActive = false;
@@ -209,12 +215,21 @@ class ADVManager {
        
         const safeText = currentMsg.text || '';
         ctx.font = '16px "Segoe UI", sans-serif';
-        const dialogueLines = this.dialogueLines(safeText, dialogueWidth - padding * 2, ctx);
-        const dynamicHeight = Math.min(gameHeight * 0.66,
-            Math.max(gameHeight * 0.2, 75 + Math.max(1, dialogueLines.length) * 24));
-
-        const dialogueY = gameY + gameHeight - dynamicHeight; 
-        const visualAreaHeight = gameHeight - dynamicHeight; 
+        // Reserve the speaker row even for narration and empty cuts.
+        const rows = Math.max(1, Math.min(4, Math.floor((gameHeight * 0.4 - 56) / 24)));
+        const dialogueHeight = 56 + rows * 24;
+        const wrapWidth = dialogueWidth - padding * 2;
+        if (!this.layout || this.layout.width !== wrapWidth || this.layout.text !== safeText || this.layout.rows !== rows) {
+            const lines = this.dialogueLines(safeText, wrapWidth, ctx);
+            const start = this.page * (this.layout?.rows ?? rows);
+            this.layout = { lines, width: wrapWidth, text: safeText, rows };
+            this.pageCount = Math.ceil(lines.length / rows);
+            this.page = Math.min(this.pageCount - 1, Math.floor(start / rows));
+        }
+        const pageLines = this.layout.lines.slice(this.page * rows, (this.page + 1) * rows);
+        this.pageLength = pageLines.join('').length;
+        const dialogueY = gameY + gameHeight - dialogueHeight; 
+        const visualAreaHeight = gameHeight - dialogueHeight; 
 
         let currentPlace = '';
         let currentTime = '';
@@ -224,7 +239,7 @@ class ADVManager {
         }
 
         this.cyberMarginAlpha = this.isActive ? 1.0 : 0.2; 
-        this.drawCyberMargin(ctx, cssWidth, cssHeight, gameX, gameY, gameWidth, gameHeight, currentPlace, currentTime, visualAreaHeight, dynamicHeight, isTransparent);
+        this.drawCyberMargin(ctx, cssWidth, cssHeight, gameX, gameY, gameWidth, gameHeight, currentPlace, currentTime, visualAreaHeight, dialogueHeight, isTransparent);
 
         ctx.save();
         ctx.beginPath();
@@ -235,7 +250,8 @@ class ADVManager {
         const duration = currentMsg.effectFrames ?? advEffectDurations[currentMsg.effect] ?? 60;
         const progress = Math.min(1, frame / duration);
         const strength = (currentMsg.effectStrength ?? 100) / 100;
-        const canAdvance = !still && currentMsg.advanceMode !== 'manual';
+        const canAdvance = !still && currentMsg.advanceMode !== 'manual'
+            && (this.pageCount === 1 || this.pageFrames >= Math.max(120, this.pageLength * 5));
         let shakeX = 0;
         let shakeY = 0;
         if (!still && currentMsg.effect === 'shake' && (currentMsg.effectFrames === undefined || frame < duration)) {
@@ -394,8 +410,8 @@ class ADVManager {
             ctx.lineJoin = "round";
            
             ctx.beginPath();
-            if(ctx.roundRect) ctx.roundRect(dialogueX, dialogueY, dialogueWidth, dynamicHeight, 15);
-            else ctx.rect(dialogueX, dialogueY, dialogueWidth, dynamicHeight);
+            if(ctx.roundRect) ctx.roundRect(dialogueX, dialogueY, dialogueWidth, dialogueHeight, 15);
+            else ctx.rect(dialogueX, dialogueY, dialogueWidth, dialogueHeight);
             ctx.fill(); ctx.stroke();
 
             if (currentMsg.speaker && !isWaiting) {
@@ -414,24 +430,21 @@ class ADVManager {
             ctx.font = '16px "Segoe UI", sans-serif';
            
             if (!isWaiting) {
-                this.textTimer++;
-                if (this.textTimer >= this.textInterval) {
-                    this.textTimer = 0;
-                    if (this.textIndex < safeText.length) this.textIndex++;
-                }
-               
+                if (!still) this.pageFrames++;
                 ctx.save();
                 ctx.beginPath();
-                ctx.rect(dialogueX + 5, dialogueY + 40, dialogueWidth - 10, Math.max(1, dynamicHeight - 41));
+                ctx.rect(dialogueX + 5, dialogueY + 40, dialogueWidth - 10, Math.max(1, dialogueHeight - 41));
                 ctx.clip();
-                const visibleLines = Math.max(1, Math.floor((dynamicHeight - 64) / 24));
-                for (let line = 0; line < Math.min(visibleLines, dialogueLines.length); line++) {
-                    const label = line === visibleLines - 1 && dialogueLines.length > visibleLines
-                        ? dialogueLines[line].slice(0, -1) + '…' : dialogueLines[line];
-                    ctx.fillText(label, dialogueX + padding, dialogueY + 65 + line * 24);
-                }
+                pageLines.forEach((line, i) => ctx.fillText(line, dialogueX + padding, dialogueY + 60 + i * 24));
                 ctx.restore();
 
+                if (this.pageCount > 1) {
+                    ctx.save();
+                    ctx.textAlign = 'right';
+                    ctx.font = '12px sans-serif';
+                    ctx.fillText((this.page + 1) + '/' + this.pageCount, dialogueX + dialogueWidth - 42, dialogueY + 23);
+                    ctx.restore();
+                }
                 if (!currentMsg.visualFrames && currentMsg.advanceMode !== 'auto') {
                     ctx.fillStyle = (Math.floor(Date.now() / 500) % 2 === 0) ? '#fff' : 'transparent';
                     ctx.fillText('▼', dialogueX + dialogueWidth - 35, dialogueY + 23);
@@ -541,7 +554,7 @@ class ADVManager {
         ctx.restore();
     }
 
-    drawCyberMargin(ctx, cssWidth, cssHeight, gameX, gameY, gameWidth, gameHeight, placeText, timeText, visualAreaHeight, dynamicHeight, isTransparent) {
+    drawCyberMargin(ctx, cssWidth, cssHeight, gameX, gameY, gameWidth, gameHeight, placeText, timeText, visualAreaHeight, dialogueHeight, isTransparent) {
         if (!isTransparent) {
             ctx.fillStyle = '#0a0a0f'; ctx.fillRect(0, 0, cssWidth, cssHeight);
            
@@ -581,10 +594,10 @@ class ADVManager {
        
         if (placeText || timeText) {
             ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
-            ctx.fillRect(gameX + gameWidth - 140, gameY + visualAreaHeight - dynamicHeight - 10, 140, 50); 
+            ctx.fillRect(gameX + gameWidth - 140, gameY + visualAreaHeight - dialogueHeight - 10, 140, 50); 
             ctx.fillStyle = '#ff3366'; ctx.font = 'bold 12px "Courier New"'; ctx.textAlign = 'right';
             const infoX = gameX + gameWidth - 10;
-            const infoPaddingY = gameY + visualAreaHeight - dynamicHeight - 10; 
+            const infoPaddingY = gameY + visualAreaHeight - dialogueHeight - 10; 
             if (placeText) ctx.fillText(`Loc: ${placeText}`, infoX, infoPaddingY + 20); 
             if (timeText) ctx.fillText(`Time: ${timeText}`, infoX, infoPaddingY + 35); 
             ctx.textAlign = 'left'; 
@@ -599,12 +612,21 @@ class ADVManager {
 
     dialogueLines(text, width, ctx) {
         const lines = [];
-        for (const paragraph of text.split('\n')) {
+        for (const paragraph of text.split(/\r?\n/)) {
             let line = '';
             for (const character of paragraph) {
                 if (line && ctx.measureText(line + character).width > width) {
-                    lines.push(line);
-                    line = '';
+                    // Keep closing punctuation off the next line, including page breaks.
+                    const chars = Array.from(line);
+                    let carry = '';
+                    while (chars.length > 1 && (/[「『（【〈《]$/.test(chars.at(-1))
+                        || /^[、。，．！？）」』】〉》…]/.test(carry || character))) {
+                        const moved = chars.at(-1) + carry;
+                        if (ctx.measureText(moved + character).width > width) break;
+                        carry = chars.pop() + carry;
+                    }
+                    lines.push(chars.join(''));
+                    line = carry;
                 }
                 line += character;
             }
