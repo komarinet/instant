@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.44";
+const VER_ADV = "0.4.45";
 
 // Global per-atlas calibration relative to Igari. Neutral sprites compared at
 // equal cell widths, excluding hats/hair ornaments; non-human forms are visual estimates.
@@ -9,8 +9,8 @@ const advPortraitScales = Object.freeze({
     'igari01.webp': 1.00,
     'kagami.webp': 0.90,
     'kagekagami.webp': 0.90,
-    'shiina.webp': 0.98,
-    'urashiina.webp': 0.98,
+    'shiina.webp': 1.06,
+    'urashiina.webp': 1.06,
     'jingu.webp': 1.10,
     'kagejingu.webp': 1.10,
     'eiji.webp': 1.07,
@@ -19,8 +19,8 @@ const advPortraitScales = Object.freeze({
     'cap.webp': 1.06,
     'cap01.webp': 1.06,
     'casinoboss.webp': 1.38,
-    'monban.webp': 1.34,
-    'nurse.webp': 0.74,
+    'monban.webp': 1.03,
+    'nurse.webp': 0.86,
     'hir_sokolov.webp': 1.16,
     'hir_sokolov_shadow.webp': 1.16,
     'godai.webp': 1.10,
@@ -468,7 +468,7 @@ class ADVManager {
         const charsToDraw = advPortraitActors(currentMsg, this.routeId ?? window.selectedCharId);
         const column = { left: 0, center: 1, right: 2 };
         // Portraits may overlap like a visual novel; keep stable, evenly spaced anchors.
-        const portraitWidth = Math.min(gameWidth * 0.53, visualAreaHeight * 0.51);
+        const portraitWidth = Math.min(gameWidth * 0.63, visualAreaHeight * 0.61);
         const anchors = [0.25, 0.50, 0.75];
         charsToDraw.forEach(cData => {
             if (!cData.key) return;
