@@ -31,7 +31,14 @@ const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 
 const advManager = new ADVManager();
-window.advManager = advManager; 
+window.advManager = advManager;
+const autoButton = document.getElementById('adv-auto');
+function setAuto(enabled) {
+    advManager.setAutoPlay(enabled);
+    autoButton.setAttribute('aria-pressed', String(enabled));
+    autoButton.textContent = enabled ? 'AUTO ON' : 'AUTO OFF';
+}
+autoButton.addEventListener('click', () => setAuto(!advManager.autoPlay)); 
 
 let stgManager = null;
 let bgManager3D = null;
@@ -346,7 +353,7 @@ let activeTouchId = null;
 let touchX = 0, touchY = 0, isTouching = false;
 
 canvas.addEventListener('click', () => {
-    if (selectedCharId === 'hiragi' && ['ADV', 'PRE_STG_DIALOGUE', 'MID_STG_ADV', 'POST_STG_DIALOGUE'].includes(gameState)) {
+    if (['ADV', 'PRE_STG_DIALOGUE', 'MID_STG_ADV', 'POST_STG_DIALOGUE', 'ENDING_DIALOGUE'].includes(gameState)) {
         advManager.next();
     }
 });
@@ -560,6 +567,9 @@ function loop(timestamp) {
 
     lastFrameTime = timestamp - (elapsed % FRAME_INTERVAL);
 
+    const inEvent = advManager.isActive && (gameState.includes('ADV') || gameState.includes('DIALOGUE'));
+    if (autoButton.hidden === inEvent) autoButton.hidden = !inEvent;
+    if (!inEvent && advManager.autoPlay) setAuto(false);
     if (gameState === 'UI') return;
     
     ui.updateGameUI(gameState, selectedCharId, stgManager);

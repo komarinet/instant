@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.38";
+const VER_ADV = "0.4.39";
 
 function advPortraitGrid(key) {
     if (key === 'hir_sokolov.webp') return { cols: 2, rows: 1 };
@@ -49,10 +49,16 @@ function advEffectFrames(cut) {
         cut.flyby ? 40 : 0, cut.missileTurn ? 85 : 0, cut.visualFrames ?? 0) || 60;
 }
 
+function advBackgroundOnly(cut) {
+    return Boolean(cut.bg || cut.maskBg) && !cut.text?.trim() && !cut.character
+        && !cut.character2 && !cut.character3 && !cut.item;
+}
+
 class ADVManager {
     constructor({ routeId, audio = true } = {}) {
         this.routeId = routeId;
         this.audio = audio;
+        this.autoPlay = false;
         this.currentScenario = [];
         this.index = 0;
         this.isActive = false;
@@ -100,12 +106,18 @@ class ADVManager {
         this.showCut(startIndex);
     }
 
+    setAutoPlay(enabled) {
+        this.autoPlay = enabled;
+        this.autoFrames = 0;
+    }
+
     showCut(index) {
         clearTimeout(this.transitionTimeout);
         this.index = index;
         this.page = 0;
         this.pageCount = 1;
         this.pageFrames = 0;
+        this.autoFrames = 0;
         this.layout = null;
         this.fadeTimer = 0;
         this.transitionScheduled = false;
@@ -121,6 +133,7 @@ class ADVManager {
             this.transitionScheduled = false;
             this.page++;
             this.pageFrames = 0;
+            this.autoFrames = 0;
             return;
         }
         if (this.index + 1 >= this.currentScenario.length) {
@@ -250,11 +263,12 @@ class ADVManager {
         const duration = currentMsg.effectFrames ?? advEffectDurations[currentMsg.effect] ?? 60;
         const progress = Math.min(1, frame / duration);
         const strength = (currentMsg.effectStrength ?? 100) / 100;
-        const canAdvance = !still && currentMsg.advanceMode !== 'manual'
+        const backgroundOnly = advBackgroundOnly(currentMsg);
+        const canAdvance = !backgroundOnly && !still && currentMsg.advanceMode !== 'manual'
             && (this.pageCount === 1 || this.pageFrames >= Math.max(120, this.pageLength * 5));
         let shakeX = 0;
         let shakeY = 0;
-        if (!still && currentMsg.effect === 'shake' && (currentMsg.effectFrames === undefined || frame < duration)) {
+        if (!still && currentMsg.effect === 'shake' && (backgroundOnly ? frame < (currentMsg.effectFrames ?? currentMsg.visualFrames ?? duration) : currentMsg.effectFrames === undefined || frame < duration)) {
             const amplitude = this.shakeAmount * strength;
             shakeX = (Math.random() - 0.5) * amplitude;
             shakeY = (Math.random() - 0.5) * amplitude;
@@ -445,7 +459,7 @@ class ADVManager {
                     ctx.fillText((this.page + 1) + '/' + this.pageCount, dialogueX + dialogueWidth - 42, dialogueY + 23);
                     ctx.restore();
                 }
-                if (!currentMsg.visualFrames && currentMsg.advanceMode !== 'auto') {
+                if (backgroundOnly ? !this.autoPlay || currentMsg.advanceMode === 'manual' : !currentMsg.visualFrames && currentMsg.advanceMode !== 'auto' && (!this.autoPlay || currentMsg.advanceMode === 'manual')) {
                     ctx.fillStyle = (Math.floor(Date.now() / 500) % 2 === 0) ? '#fff' : 'transparent';
                     ctx.fillText('▼', dialogueX + dialogueWidth - 35, dialogueY + 23);
                 }
@@ -528,6 +542,9 @@ class ADVManager {
             let opacity = 0;
             let color = '255, 255, 255';
             if (effect === 'whiteout' || effect === 'blackout') opacity = progress;
+            // Return to the image instead of waiting on a completely blank screen.
+            const flashBack = backgroundOnly && (effect === 'whiteout' || effect === 'blackout');
+            if (flashBack) opacity = Math.max(0, 1 - Math.abs(frame / duration - 1));
             if (effect === 'fadeFromBlack') opacity = 1 - progress;
             if (effect === 'blackout' || effect === 'fadeFromBlack') color = '0, 0, 0';
             if (effect === 'flashRed' || effect === 'flashWhite') opacity = (1 - progress) * 0.64;
@@ -541,13 +558,25 @@ class ADVManager {
                 ctx.fillRect(gameX, gameY, gameWidth, gameHeight);
             }
             this.visualTimer++;
-            if (canAdvance) {
+            if (backgroundOnly) {
+                // Legacy visualFrames describes the animation, never permission to leave the image.
+                const end = Math.max(currentMsg.visualFrames ?? 0, currentMsg.effectFrames ?? 0,
+                    effect ? duration * (flashBack ? 2 : 1) : 0,
+                    currentMsg.maskBg ? currentMsg.maskDelay ?? 90 : 0,
+                    currentMsg.flyby ? 40 : 0, currentMsg.missileTurn ? 85 : 0) + (currentMsg.delay ?? 0);
+                if (this.autoPlay && currentMsg.advanceMode !== 'manual' && frame >= end
+                    && ++this.autoFrames >= 120) this.next();
+            } else if (canAdvance) {
                 if (currentMsg.visualFrames && currentMsg.advanceMode !== 'auto' && this.visualTimer >= (currentMsg.effectFrames ?? currentMsg.visualFrames)) {
                     this.next();
                 } else if (currentMsg.advanceMode === 'auto' && this.visualTimer >= advEffectFrames(currentMsg) + (currentMsg.delay ?? 0)) {
                     this.next();
                 } else if (effect === 'whiteout' && currentMsg.advanceMode === undefined && progress >= 1) {
                     this.scheduleNext();
+                } else if (this.autoPlay && !isWaiting && !currentMsg.visualFrames
+                    && currentMsg.advanceMode !== 'auto' && !currentMsg.maskBg && effect !== 'whiteout'
+                    && ++this.autoFrames >= Math.max(120, this.pageLength * 5 + 48, advEffectFrames(currentMsg))) {
+                    this.next();
                 }
             }
         }

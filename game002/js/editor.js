@@ -340,6 +340,7 @@ async function preview(mode = 'still') {
     const token = requestId;
     const play = mode !== 'still';
     const display = new ADVManager({ routeId: playlist.routeId, audio: play && $('audio').checked });
+    display.setAutoPlay(mode === 'sequence' && $('preview-auto').checked);
     display.assets = thumbnails.assets;
     display.imageRequests = thumbnails.imageRequests;
     manager = display;
@@ -398,12 +399,7 @@ async function preview(mode = 'still') {
             cutStarted = time;
         }
         const duration = advEffectFrames(cut);
-        const hold = (Math.max(1800, display.pageLength * 75 + 800, duration * interval) + (cut.delay ?? 0) * interval);
-        if (mode === 'single' && display.pageCount === 1 && time - cutStarted >= (duration + (cut.delay ?? 0)) * interval + 330) selectCut(startIndex);
-        if (mode !== 'sequence' || cut.advanceMode === 'manual') return;
-        const rendererAdvances = cut.advanceMode === 'auto' || cut.visualFrames || cut.effect === 'whiteout'
-            || (display.assets[cut.maskBg] && display.assets[cut.bg]);
-        if (!rendererAdvances && time - cutStarted >= hold) display.next();
+        if (mode === 'single' && !advBackgroundOnly(cut) && display.pageCount === 1 && time - cutStarted >= (duration + (cut.delay ?? 0)) * interval + 330) selectCut(startIndex);
     }
     frameId = requestAnimationFrame(advance);
 }
@@ -529,12 +525,17 @@ function openCut(sceneId, index) {
 
 // Tap the still preview to review every page without changing the selected cut.
 canvas.addEventListener('click', () => {
-    if (!manager?.isActive || manager.pageCount < 2) return;
-    if (playing) manager.next();
-    else {
-        manager.page = (manager.page + 1) % manager.pageCount;
-        drawPreview(true);
+    if (!manager?.isActive) return;
+    if (playing) {
+        manager.next();
+        return;
     }
+    if (manager.pageCount < 2) return;
+    manager.page = (manager.page + 1) % manager.pageCount;
+    drawPreview(true);
+});
+$('preview-auto').addEventListener('change', () => {
+    if (playing) manager.setAutoPlay($('preview-auto').checked);
 });
 route.addEventListener('change', selectRoute);
 scenePicker.addEventListener('change', selectScene);
