@@ -1,4 +1,32 @@
-const VER_ADV = "0.4.43";
+const VER_ADV = "0.4.44";
+
+// Global per-atlas calibration relative to Igari. Neutral sprites compared at
+// equal cell widths, excluding hats/hair ornaments; non-human forms are visual estimates.
+// Keep alternate forms paired, and do not change scale from cut to cut or by actor count.
+const advPortraitScales = Object.freeze({
+    'hiragi01.webp': 0.82,
+    'igari02.webp': 1.00,
+    'igari01.webp': 1.00,
+    'kagami.webp': 0.90,
+    'kagekagami.webp': 0.90,
+    'shiina.webp': 0.98,
+    'urashiina.webp': 0.98,
+    'jingu.webp': 1.10,
+    'kagejingu.webp': 1.10,
+    'eiji.webp': 1.07,
+    'uraeiji.webp': 1.07,
+    'tadashige.webp': 1.20,
+    'cap.webp': 1.06,
+    'cap01.webp': 1.06,
+    'casinoboss.webp': 1.38,
+    'monban.webp': 1.34,
+    'nurse.webp': 0.74,
+    'hir_sokolov.webp': 1.16,
+    'hir_sokolov_shadow.webp': 1.16,
+    'godai.webp': 1.10,
+    'godaimo.webp': 1.10,
+    'yamata.webp': 1.10,
+});
 
 function advPortraitGrid(key) {
     if (key === 'hir_sokolov.webp') return { cols: 2, rows: 1 };
@@ -440,7 +468,7 @@ class ADVManager {
         const charsToDraw = advPortraitActors(currentMsg, this.routeId ?? window.selectedCharId);
         const column = { left: 0, center: 1, right: 2 };
         // Portraits may overlap like a visual novel; keep stable, evenly spaced anchors.
-        const portraitWidth = gameWidth * 0.50;
+        const portraitWidth = Math.min(gameWidth * 0.53, visualAreaHeight * 0.51);
         const anchors = [0.25, 0.50, 0.75];
         charsToDraw.forEach(cData => {
             if (!cData.key) return;
@@ -455,13 +483,8 @@ class ADVManager {
                 const sWidth = Math.floor(charImg.width / cols) - bleedX * 2;
                 const sHeight = Math.floor(charImg.height / rows) - bleedTop - bleedBottom;
 
-                let charScale = 1.0;
-                if (cData.key === 'kagami.webp') charScale = 0.9;
-                else if (cData.key === 'hiragi01.webp') charScale = 10 / 11;
-                else if (cData.key === 'eiji.webp' || cData.key === 'uraeiji.webp') charScale = 1.1;
-
-                const scale = Math.min(visualAreaHeight * 0.96 * charScale / sHeight,
-                    portraitWidth / sWidth, visualAreaHeight / sHeight);
+                const charScale = advPortraitScales[cData.key] ?? 1.0;
+                const scale = Math.min(portraitWidth * charScale / sWidth, visualAreaHeight * 0.98 / sHeight);
                 const drawHeight = sHeight * scale;
                 const drawWidth = sWidth * scale;
                 const drawX = gameX + anchors[column[cData.position]] * gameWidth - drawWidth / 2;
