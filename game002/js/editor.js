@@ -652,7 +652,7 @@ $('backgrounds').addEventListener('click', () => {
                 const thumb = document.createElement('img');
                 thumb.alt = '';
                 thumb.loading = 'lazy';
-                thumb.src = 'img/' + key;
+                thumb.src = 'img/' + key + (['hir_sokolov.webp', 'hir_sokolov_shadow.webp'].includes(key) ? '?v=2' : '');
                 button.append(thumb);
             }
             button.append(key === 'red' ? '赤画面' : key || '背景なし');
