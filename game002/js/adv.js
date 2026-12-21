@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.40";
+const VER_ADV = "0.4.41";
 
 function advPortraitGrid(key) {
     if (key === 'hir_sokolov.webp') return { cols: 2, rows: 1 };
@@ -43,15 +43,63 @@ const advEffectDurations = Object.freeze({
     blackout: 36, fadeFromBlack: 42, flashRed: 20, flashWhite: 20, pulse: 90
 });
 
+const advPortraitSuffixes = ['', '2', '3'];
+const advDefaultExitFrames = 36;
+
+function advExitDirection(cut, suffix) {
+    const direction = cut['characterExit' + suffix];
+    return cut['character' + suffix] && (direction === 'left' || direction === 'right') ? direction : null;
+}
+
+function advExitFrames(cut, suffix) {
+    return advExitDirection(cut, suffix) ? (cut['characterExitFrames' + suffix] ?? advDefaultExitFrames) : 0;
+}
+
+function advPortraitExitFrames(cut) {
+    return Math.max(...advPortraitSuffixes.map(suffix => advExitFrames(cut, suffix)));
+}
+
 function advEffectFrames(cut) {
-    if (cut.effectFrames !== undefined) return cut.effectFrames;
-    return Math.max(advEffectDurations[cut.effect] ?? 0, cut.maskBg ? cut.maskDelay ?? 90 : 0,
-        cut.flyby ? 40 : 0, cut.missileTurn ? 85 : 0, cut.visualFrames ?? 0) || 60;
+    const base = cut.effectFrames ?? (Math.max(advEffectDurations[cut.effect] ?? 0,
+        cut.maskBg ? cut.maskDelay ?? 90 : 0, cut.flyby ? 40 : 0,
+        cut.missileTurn ? 85 : 0, cut.visualFrames ?? 0) || 60);
+    return Math.max(base, advPortraitExitFrames(cut));
 }
 
 function advBackgroundOnly(cut) {
     return Boolean(cut.bg || cut.maskBg) && !cut.text?.trim() && !cut.character
         && !cut.character2 && !cut.character3 && !cut.item;
+}
+
+function advPortraitActors(cut, route) {
+    const right = cut.isRight ?? (
+        ((!route || route === 'igari') && ['igari01.webp', 'igari02.webp'].includes(cut.character)) ||
+        (['shiina', 'mamoru'].includes(route) && ['shiina.webp', 'urashiina.webp'].includes(cut.character))
+    );
+    const preferred = right ? ['right', 'left', 'center'] : ['left', 'right', 'center'];
+    const charsToDraw = advPortraitSuffixes.map((suffix, i) => ({
+        suffix,
+        exit: advExitDirection(cut, suffix),
+        exitFrames: advExitFrames(cut, suffix),
+        key: cut['character' + suffix],
+        spIndex: cut['spriteIndex' + suffix],
+        position: cut['characterPosition' + suffix],
+        flip: cut['characterFlip' + suffix] === true,
+        fallback: preferred[i]
+    })).filter(actor => actor.key);
+
+    // Reserve explicit positions first. Keep older two-person cuts on opposite sides.
+    const free = new Set(preferred);
+    for (const actor of charsToDraw) {
+        if (!free.delete(actor.position)) actor.position = null;
+    }
+    for (const actor of charsToDraw) {
+        if (!actor.position) {
+            actor.position = free.has(actor.fallback) ? actor.fallback : free.values().next().value;
+            free.delete(actor.position);
+        }
+    }
+    return charsToDraw;
 }
 
 class ADVManager {
@@ -264,7 +312,10 @@ class ADVManager {
         const progress = Math.min(1, frame / duration);
         const strength = (currentMsg.effectStrength ?? 100) / 100;
         const backgroundOnly = advBackgroundOnly(currentMsg);
-        const canAdvance = !backgroundOnly && !still && currentMsg.advanceMode !== 'manual'
+        const exitFrames = advPortraitExitFrames(currentMsg);
+        const exitElapsed = Math.max(0, frame - (currentMsg.delay ?? 0));
+        const exitComplete = !exitFrames || exitElapsed >= exitFrames;
+        const canAdvance = !this.holdCut && exitComplete && !backgroundOnly && !still && currentMsg.advanceMode !== 'manual'
             && (this.pageCount === 1 || this.pageFrames >= Math.max(120, this.pageLength * 5));
         let shakeX = 0;
         let shakeY = 0;
@@ -275,7 +326,7 @@ class ADVManager {
         }
 
         let slideX = 0;
-        if (!still && currentMsg.effect === 'slideOutLeft') {
+        if (!still && currentMsg.effect === 'slideOutLeft' && !exitFrames) {
             slideX = (currentMsg.effectFrames === undefined ? -15 * (frame + 1) : -gameWidth * 1.25 * progress) * strength;
         }
 
@@ -317,7 +368,7 @@ class ADVManager {
                 ctx.drawImage(maskCanvas, 0, 0, maskCanvas.width / dpr, maskCanvas.height / dpr);
 
                 if (!still) this.bgEffectTimer++;
-                if (canAdvance && currentMsg.advanceMode === undefined && progress >= 1) this.scheduleNext();
+                if (canAdvance && !exitFrames && currentMsg.advanceMode === undefined && progress >= 1) this.scheduleNext();
             }
         } else if (currentMsg.bg) {
             if (currentMsg.bg === 'red') {
@@ -355,31 +406,7 @@ class ADVManager {
         }
         ctx.globalAlpha = charAlpha; 
 
-        const route = this.routeId ?? window.selectedCharId;
-        const right = currentMsg.isRight ?? (
-            ((!route || route === 'igari') && ['igari01.webp', 'igari02.webp'].includes(currentMsg.character)) ||
-            (['shiina', 'mamoru'].includes(route) && ['shiina.webp', 'urashiina.webp'].includes(currentMsg.character))
-        );
-        const preferred = right ? ['right', 'left', 'center'] : ['left', 'right', 'center'];
-        const charsToDraw = ['', '2', '3'].map((suffix, i) => ({
-            key: currentMsg['character' + suffix],
-            spIndex: currentMsg['spriteIndex' + suffix],
-            position: currentMsg['characterPosition' + suffix],
-            flip: currentMsg['characterFlip' + suffix] === true,
-            fallback: preferred[i]
-        })).filter(actor => actor.key);
-
-        // Reserve explicit positions first. Keep older two-person cuts on opposite sides.
-        const free = new Set(preferred);
-        for (const actor of charsToDraw) {
-            if (!free.delete(actor.position)) actor.position = null;
-        }
-        for (const actor of charsToDraw) {
-            if (!actor.position) {
-                actor.position = free.has(actor.fallback) ? actor.fallback : free.values().next().value;
-                free.delete(actor.position);
-            }
-        }
+        const charsToDraw = advPortraitActors(currentMsg, this.routeId ?? window.selectedCharId);
         const column = { left: 0, center: 1, right: 2 };
         const slotWidth = gameWidth / 3;
         charsToDraw.forEach(cData => {
@@ -406,7 +433,14 @@ class ADVManager {
                 const drawWidth = sWidth * scale;
                 const drawX = gameX + (column[cData.position] + 0.5) * slotWidth - drawWidth / 2;
 
-                const x = drawX + shakeX + slideX;
+                let exitX = 0;
+                if (cData.exit && !still) {
+                    if (exitElapsed >= cData.exitFrames) return;
+                    const t = exitElapsed / cData.exitFrames;
+                    const destination = cData.exit === 'left' ? gameX - drawWidth : gameX + gameWidth;
+                    exitX = (destination - drawX) * t;
+                }
+                const x = drawX + shakeX + slideX + exitX;
                 const y = gameY + visualAreaHeight - drawHeight + shakeY;
                 ctx.save();
                 ctx.imageSmoothingEnabled = false;
@@ -466,7 +500,7 @@ class ADVManager {
                     ctx.fillText((this.page + 1) + '/' + this.pageCount, dialogueX + dialogueWidth - 42, dialogueY + 23);
                     ctx.restore();
                 }
-                if (backgroundOnly ? !this.autoPlay || currentMsg.advanceMode === 'manual' : !currentMsg.visualFrames && currentMsg.advanceMode !== 'auto' && (!this.autoPlay || currentMsg.advanceMode === 'manual')) {
+                if (exitFrames ? currentMsg.advanceMode === 'manual' || (!this.autoPlay && currentMsg.advanceMode !== 'auto') : backgroundOnly ? !this.autoPlay || currentMsg.advanceMode === 'manual' : !currentMsg.visualFrames && currentMsg.advanceMode !== 'auto' && (!this.autoPlay || currentMsg.advanceMode === 'manual')) {
                     ctx.fillStyle = (Math.floor(Date.now() / 500) % 2 === 0) ? '#fff' : 'transparent';
                     ctx.fillText('▼', dialogueX + dialogueWidth - 35, dialogueY + 23);
                 }
@@ -573,6 +607,12 @@ class ADVManager {
                     currentMsg.flyby ? 40 : 0, currentMsg.missileTurn ? 85 : 0) + (currentMsg.delay ?? 0);
                 if (this.autoPlay && currentMsg.advanceMode !== 'manual' && frame >= end
                     && ++this.autoFrames >= 120) this.next();
+            } else if (canAdvance && exitFrames) {
+                if (currentMsg.advanceMode === 'auto' && this.visualTimer >= advEffectFrames(currentMsg) + (currentMsg.delay ?? 0)) {
+                    this.next();
+                } else if (this.autoPlay && !isWaiting && ++this.autoFrames >= Math.max(120, this.pageLength * 5 + 48)) {
+                    this.next();
+                }
             } else if (canAdvance) {
                 if (currentMsg.visualFrames && currentMsg.advanceMode !== 'auto' && this.visualTimer >= (currentMsg.effectFrames ?? currentMsg.visualFrames)) {
                     this.next();

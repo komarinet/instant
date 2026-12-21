@@ -16,6 +16,8 @@ const fieldNames = {
     character2: '副立ち絵', characterPosition2: '副立ち位置', spriteIndex2: '副表情',
     character3: '第3立ち絵', characterPosition3: '第3立ち位置', spriteIndex3: '第3表情', item: 'アイテム', itemPosition: 'アイテムの位置',
     characterFlip: '主立ち絵の左右反転', characterFlip2: '副立ち絵の左右反転', characterFlip3: '第3立ち絵の左右反転',
+    characterExit: '主立ち絵の退場方向', characterExit2: '副立ち絵の退場方向', characterExit3: '第3立ち絵の退場方向',
+    characterExitFrames: '主立ち絵の退場時間', characterExitFrames2: '副立ち絵の退場時間', characterExitFrames3: '第3立ち絵の退場時間',
     itemScale: 'アイテムの大きさ（%）', itemFrame: 'アイテムの枠', effect: '演出',
     effectFrames: '演出の長さ（フレーム）', effectStrength: '演出の強さ（%）', maskBg: '円形切替の次の背景',
     advanceMode: 'コマ送り', sound: '効果音', se: '振動・ビープ音', bgm: 'BGM',
@@ -140,13 +142,17 @@ const slots = ['', '2', '3'].map((suffix, index) => {
     const position = fieldset.querySelector('.position');
     const expression = fieldset.querySelector('.expression');
     const flip = fieldset.querySelector('.portrait-flip');
+    const exit = fieldset.querySelector('.portrait-exit');
+    const exitSpeed = fieldset.querySelector('.portrait-exit-speed');
     const grid = fieldset.querySelector('.expressions');
     addChoices(portrait, portraits, '表示しない', portraitNames);
-    portrait.addEventListener('change', () => edit({ ['character' + suffix]: portrait.value || null, ['spriteIndex' + suffix]: portrait.value ? 0 : null, ['characterFlip' + suffix]: null }));
+    portrait.addEventListener('change', () => edit({ ['character' + suffix]: portrait.value || null, ['spriteIndex' + suffix]: portrait.value ? 0 : null, ['characterFlip' + suffix]: null, ['characterExit' + suffix]: null, ['characterExitFrames' + suffix]: null }));
     position.addEventListener('change', () => edit({ ['characterPosition' + suffix]: position.value || null }));
     expression.addEventListener('change', () => edit({ ['spriteIndex' + suffix]: Number(expression.value) }));
     flip.addEventListener('change', () => edit({ ['characterFlip' + suffix]: flip.checked ? true : null }));
-    return { suffix, portrait, position, expression, grid, flip };
+    exit.addEventListener('change', () => edit({ ['characterExit' + suffix]: exit.value || null, ...(!exit.value ? { ['characterExitFrames' + suffix]: null } : {}) }));
+    exitSpeed.addEventListener('change', () => edit({ ['characterExitFrames' + suffix]: Number(exitSpeed.value) }));
+    return { suffix, portrait, position, expression, grid, flip, exit, exitSpeed };
 });
 
 const sceneLabel = scene => routeNames[scene.routeId] + ' / ' + scene.label;
@@ -206,10 +212,11 @@ function renderCutList() {
 const thumbnails = new ADVManager({ audio: false });
 
 async function showExpressions(slot, key, index) {
-    const { grid, expression, position, suffix, flip } = slot;
+    const { grid, expression, position, suffix, flip, exit, exitSpeed } = slot;
     grid.replaceChildren();
     expression.replaceChildren();
-    position.disabled = expression.disabled = flip.disabled = !key;
+    position.disabled = expression.disabled = flip.disabled = exit.disabled = !key;
+    exitSpeed.disabled = !key || !exit.value;
     if (!key) return;
     const { cols, rows } = advPortraitGrid(key);
     const count = cols * rows;
@@ -299,10 +306,19 @@ function renderFields() {
     $('scene-note').value = draft().note;
     showSpeakerColor(cut.speaker ?? '');
     for (const slot of slots) {
-        const { suffix, portrait, position, flip } = slot;
+        const { suffix, portrait, position, flip, exit, exitSpeed } = slot;
         const key = cut['character' + suffix] ?? '';
         portrait.value = key;
         flip.checked = cut['characterFlip' + suffix] === true;
+        exit.value = cut['characterExit' + suffix] ?? '';
+        const frames = cut['characterExitFrames' + suffix] ?? advDefaultExitFrames;
+        exitSpeed.querySelectorAll('option[data-custom]').forEach(option => option.remove());
+        if (![...exitSpeed.options].some(option => Number(option.value) === frames)) {
+            const option = new Option((frames / 60).toFixed(2) + '秒', String(frames));
+            option.dataset.custom = 'true';
+            exitSpeed.add(option);
+        }
+        exitSpeed.value = String(frames);
         position.value = cut['characterPosition' + suffix] ?? '';
         void showExpressions(slot, key, cut['spriteIndex' + suffix] ?? 0);
     }
@@ -345,6 +361,7 @@ async function preview(mode = 'still') {
     const token = requestId;
     const play = mode !== 'still';
     const display = new ADVManager({ routeId: playlist.routeId, audio: play && $('audio').checked });
+    display.holdCut = mode === 'single' && advPortraitExitFrames(edits[selected]) > 0;
     display.setAutoPlay(mode === 'sequence' && $('preview-auto').checked);
     display.assets = thumbnails.assets;
     display.imageRequests = thumbnails.imageRequests;
@@ -404,7 +421,7 @@ async function preview(mode = 'still') {
             cutStarted = time;
         }
         const duration = advEffectFrames(cut);
-        if (mode === 'single' && !advBackgroundOnly(cut) && display.pageCount === 1 && time - cutStarted >= (duration + (cut.delay ?? 0)) * interval + 330) selectCut(startIndex);
+        if (mode === 'single' && !display.holdCut && !advBackgroundOnly(cut) && display.pageCount === 1 && time - cutStarted >= (duration + (cut.delay ?? 0)) * interval + 330) selectCut(startIndex);
     }
     frameId = requestAnimationFrame(advance);
 }
@@ -471,6 +488,16 @@ function insertCut(before, duplicate = false) {
     const previous = selectedCut()?.data ?? {};
     const { bg, character, character2, spriteIndex, spriteIndex2, isRight, characterPosition, characterPosition2, character3, characterPosition3, spriteIndex3, characterFlip, characterFlip2, characterFlip3 } = previous;
     const layout = { bg, character, character2, spriteIndex, spriteIndex2, isRight, characterPosition, characterPosition2, character3, characterPosition3, spriteIndex3, characterFlip, characterFlip2, characterFlip3 };
+    if (!before && advPortraitExitFrames(previous)) {
+        for (const actor of advPortraitActors(previous, playlist.routeId)) {
+            const suffix = actor.suffix;
+            if (actor.exit) {
+                for (const key of ['character', 'spriteIndex', 'characterPosition', 'characterFlip']) delete layout[key + suffix];
+            } else {
+                layout['characterPosition' + suffix] = actor.position;
+            }
+        }
+    }
     const data = duplicate ? { ...previous } : Object.fromEntries(Object.entries(layout).filter(([, value]) => value !== undefined));
     const index = Math.max(0, selected + (before ? 0 : 1));
     cuts.splice(index, 0, { id: newCutId(), data, note: '' });
@@ -509,6 +536,10 @@ function validateCut(cut, original) {
         else if (Object.hasOwn(ranges, key)) {
             const [min, max] = ranges[key];
             valid = Number.isInteger(value) && value >= min && value <= max;
+        } else if (/^characterExit[23]?$/.test(key)) {
+            valid = value === 'left' || value === 'right';
+        } else if (/^characterExitFrames[23]?$/.test(key)) {
+            valid = Number.isInteger(value) && value >= 6 && value <= 900;
         } else if (/^spriteIndex[23]?$/.test(key)) {
             const portrait = cut[key.replace('spriteIndex', 'character')];
             const { rows, cols } = advPortraitGrid(portrait);
