@@ -13,7 +13,8 @@ const partNames = {
 const fieldNames = {
     speaker: '話者', text: '台詞', bg: '背景', character: '主立ち絵',
     characterPosition: '主立ち位置', spriteIndex: '主表情',
-    character2: '副立ち絵', characterPosition2: '副立ち位置', spriteIndex2: '副表情', item: 'アイテム', itemPosition: 'アイテムの位置',
+    character2: '副立ち絵', characterPosition2: '副立ち位置', spriteIndex2: '副表情',
+    character3: '第3立ち絵', characterPosition3: '第3立ち位置', spriteIndex3: '第3表情', item: 'アイテム', itemPosition: 'アイテムの位置',
     itemScale: 'アイテムの大きさ（%）', itemFrame: 'アイテムの枠', effect: '演出',
     effectFrames: '演出の長さ（フレーム）', effectStrength: '演出の強さ（%）', maskBg: '円形切替の次の背景',
     advanceMode: 'コマ送り', sound: '効果音', se: '振動・ビープ音', bgm: 'BGM',
@@ -85,7 +86,7 @@ for (const [routeId, name] of Object.entries(routeNames)) {
         scenes.set(id, { id, routeId, stage, part, label, cuts });
         for (const cut of cuts) {
             for (const key of [cut.bg, cut.maskBg]) if (key) backgrounds.add(key);
-            for (const key of [cut.character, cut.character2]) if (key) portraits.add(key);
+            for (const key of [cut.character, cut.character2, cut.character3]) if (key) portraits.add(key);
             if (cut.item) items.add(cut.item);
             if (cut.bgm) bgms.add(cut.bgm);
             if (cut.sound) sounds.add(cut.sound);
@@ -107,7 +108,8 @@ const portraitNames = {
 };
 choices.bg = backgrounds;
 choices.maskBg = new Set([...backgrounds].filter(key => key !== 'red'));
-choices.character = choices.character2 = portraits;
+choices.character = choices.character2 = choices.character3 = portraits;
+choices.characterPosition3 = choices.characterPosition2;
 addChoices($('bg'), backgrounds, '背景なし', { red: '赤画面' });
 addChoices($('maskBg'), choices.maskBg, '円形切替なし');
 addChoices($('item'), items, '表示しない', itemNames);
@@ -128,10 +130,11 @@ for (const [name, ruby] of speakerOptions) {
 }
 
 
-const slots = ['', '2'].map((suffix, index) => {
-    const fieldset = $(index ? 'second-portrait' : 'main-portrait');
+const portraitIds = ['main-portrait', 'second-portrait', 'third-portrait'];
+const slots = ['', '2', '3'].map((suffix, index) => {
+    const fieldset = $(portraitIds[index]);
     fieldset.append($('portrait-fields').content.cloneNode(true));
-    fieldset.querySelector('legend').textContent = index ? '副立ち絵' : '主立ち絵';
+    fieldset.querySelector('legend').textContent = fieldNames['character' + suffix];
     const portrait = fieldset.querySelector('.portrait');
     const position = fieldset.querySelector('.position');
     const expression = fieldset.querySelector('.expression');
@@ -351,7 +354,7 @@ async function preview(mode = 'still') {
     }
     const relevant = mode === 'sequence' ? edits.slice(selected) : [edits[selected]];
     const assets = relevant.flatMap(cut => [
-        cut.bg, cut.maskBg, cut.character, cut.character2, cut.item,
+        cut.bg, cut.maskBg, cut.character, cut.character2, cut.character3, cut.item,
         cut.flyby && 'hiragi_jiki.webp', cut.missileTurn && 'hir_enemy_missile.webp'
     ]).filter(name => name && name !== 'red');
     await display.loadImages(assets);
@@ -460,8 +463,8 @@ function replaceCuts(cuts, index) {
 function insertCut(before, duplicate = false) {
     const cuts = draft().cuts.slice();
     const previous = selectedCut()?.data ?? {};
-    const { bg, character, character2, spriteIndex, spriteIndex2, isRight, characterPosition, characterPosition2 } = previous;
-    const layout = { bg, character, character2, spriteIndex, spriteIndex2, isRight, characterPosition, characterPosition2 };
+    const { bg, character, character2, spriteIndex, spriteIndex2, isRight, characterPosition, characterPosition2, character3, characterPosition3, spriteIndex3 } = previous;
+    const layout = { bg, character, character2, spriteIndex, spriteIndex2, isRight, characterPosition, characterPosition2, character3, characterPosition3, spriteIndex3 };
     const data = duplicate ? { ...previous } : Object.fromEntries(Object.entries(layout).filter(([, value]) => value !== undefined));
     const index = Math.max(0, selected + (before ? 0 : 1));
     cuts.splice(index, 0, { id: newCutId(), data, note: '' });
@@ -500,8 +503,8 @@ function validateCut(cut, original) {
         else if (Object.hasOwn(ranges, key)) {
             const [min, max] = ranges[key];
             valid = Number.isInteger(value) && value >= min && value <= max;
-        } else if (key === 'spriteIndex' || key === 'spriteIndex2') {
-            const portrait = key.endsWith('2') ? cut.character2 : cut.character;
+        } else if (/^spriteIndex[23]?$/.test(key)) {
+            const portrait = cut[key.replace('spriteIndex', 'character')];
             const { rows, cols } = advPortraitGrid(portrait);
             valid = Boolean(portrait) && Number.isInteger(value) && value >= 0 && value < rows * cols;
         } else if (checkFields.includes(key) || key === 'isRight') valid = typeof value === 'boolean';
@@ -549,7 +552,7 @@ for (const key of numericFields) $(key).addEventListener('change', () => {
 });
 
 $('character-slot').addEventListener('change', event => {
-    for (const id of ['main-portrait', 'second-portrait']) $(id).hidden = id !== event.target.value;
+    for (const id of portraitIds) $(id).hidden = id !== event.target.value;
 });
 $('insert-before').addEventListener('click', () => insertCut(true));
 $('insert-after').addEventListener('click', () => insertCut(false));

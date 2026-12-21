@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.36";
+const VER_ADV = "0.4.37";
 
 function advPortraitGrid(key) {
     if (key === 'hir_sokolov.webp') return { cols: 2, rows: 1 };
@@ -325,38 +325,32 @@ class ADVManager {
         }
         ctx.globalAlpha = charAlpha; 
 
-        let mainDrawWidth = 0;
-        let alignRight = true;
-       
-        if (currentMsg.character && this.assets[currentMsg.character]) {
-            const mainImg = this.assets[currentMsg.character];
-            const { cols: mCols, rows: mRows } = advPortraitGrid(currentMsg.character);
-            const msHeight = Math.floor(mainImg.height / mRows) - 4;
-            let mScale = 1.0;
-           
-            if (currentMsg.character === 'kagami.webp') mScale = 0.9; 
-            else if (currentMsg.character === 'hiragi01.webp') mScale = 10 / 11;
-            else if (currentMsg.character === 'eiji.webp' || currentMsg.character === 'uraeiji.webp') mScale = 1.1;
+        const route = this.routeId ?? window.selectedCharId;
+        const right = currentMsg.isRight ?? (
+            ((!route || route === 'igari') && ['igari01.webp', 'igari02.webp'].includes(currentMsg.character)) ||
+            (['shiina', 'mamoru'].includes(route) && ['shiina.webp', 'urashiina.webp'].includes(currentMsg.character))
+        );
+        const preferred = right ? ['right', 'left', 'center'] : ['left', 'right', 'center'];
+        const charsToDraw = ['', '2', '3'].map((suffix, i) => ({
+            key: currentMsg['character' + suffix],
+            spIndex: currentMsg['spriteIndex' + suffix],
+            position: currentMsg['characterPosition' + suffix],
+            fallback: preferred[i]
+        })).filter(actor => actor.key);
 
-            mainDrawWidth = (Math.floor(mainImg.width / mCols) - 2) * ((cssHeight * 0.50 * mScale) / msHeight);
-
-            const isIgari = currentMsg.character === 'igari01.webp' || currentMsg.character === 'igari02.webp';
-            const isShiina = currentMsg.character === 'shiina.webp' || currentMsg.character === 'urashiina.webp';
-           
-            let defaultRight = false;
-            const routeId = this.routeId ?? window.selectedCharId;
-            if (routeId === 'igari' && isIgari) defaultRight = true;
-            else if ((routeId === 'shiina' || routeId === 'mamoru') && isShiina) defaultRight = true;
-            else if (!routeId && isIgari) defaultRight = true;
-
-            alignRight = currentMsg.isRight !== undefined ? currentMsg.isRight : defaultRight;
+        // Reserve explicit positions first. Keep older two-person cuts on opposite sides.
+        const free = new Set(preferred);
+        for (const actor of charsToDraw) {
+            if (!free.delete(actor.position)) actor.position = null;
         }
-
-        const charsToDraw = [
-            { key: currentMsg.character2, spIndex: currentMsg.spriteIndex2, position: currentMsg.characterPosition2, isMain: false },
-            { key: currentMsg.character, spIndex: currentMsg.spriteIndex, position: currentMsg.characterPosition, isMain: true }
-        ];
-
+        for (const actor of charsToDraw) {
+            if (!actor.position) {
+                actor.position = free.has(actor.fallback) ? actor.fallback : free.values().next().value;
+                free.delete(actor.position);
+            }
+        }
+        const column = { left: 0, center: 1, right: 2 };
+        const slotWidth = gameWidth / 3;
         charsToDraw.forEach(cData => {
             if (!cData.key) return;
             const charImg = this.assets[cData.key];
@@ -371,42 +365,20 @@ class ADVManager {
                 const sHeight = Math.floor(charImg.height / rows) - bleedTop - bleedBottom;
 
                 let charScale = 1.0;
-                let specificXOffset = 0; 
-
-                if (cData.key === 'kagami.webp') charScale = 0.9; 
+                if (cData.key === 'kagami.webp') charScale = 0.9;
                 else if (cData.key === 'hiragi01.webp') charScale = 10 / 11;
-                else if (cData.key === 'eiji.webp' || cData.key === 'uraeiji.webp') charScale = 1.1; 
-                else if (cData.key === 'godai.webp' || cData.key === 'godaimo.webp') {
-                    charScale = 1.0; 
-                    specificXOffset = alignRight ? -20 : 60; 
-                }
-                else if (cData.key === 'cap.webp') {
-                    charScale = 1.0; 
-                }
+                else if (cData.key === 'eiji.webp' || cData.key === 'uraeiji.webp') charScale = 1.1;
 
-                const drawHeight = cssHeight * 0.50 * charScale; 
-                const drawWidth = sWidth * (drawHeight / sHeight);
-
-                const refWidth = mainDrawWidth || drawWidth; 
-                const edgeShift = alignRight ? refWidth * 0.25 : -refWidth * 0.25;
-                const paddingLeft = gameX + gameWidth * 0.05;
-                const paddingRight = gameX + gameWidth * 0.95 - refWidth;
-                const mainDrawX = (alignRight ? paddingRight : paddingLeft) + edgeShift;
-
-                let drawX = mainDrawX;
-                if (!cData.isMain) {
-                    drawX = alignRight ? mainDrawX - (refWidth * 0.45) : mainDrawX + (refWidth * 0.45);
-                }
-
-                if (cData.position === 'left') drawX = paddingLeft;
-                if (cData.position === 'center') drawX = gameX + (gameWidth - drawWidth) / 2;
-                if (cData.position === 'right') drawX = gameX + gameWidth * 0.95 - drawWidth;
-                if (cData.position) specificXOffset = 0;
+                const scale = Math.min(cssHeight * 0.50 * charScale / sHeight,
+                    slotWidth / sWidth, visualAreaHeight / sHeight);
+                const drawHeight = sHeight * scale;
+                const drawWidth = sWidth * scale;
+                const drawX = gameX + (column[cData.position] + 0.5) * slotWidth - drawWidth / 2;
 
                 ctx.imageSmoothingEnabled = false;
                 ctx.drawImage(
                     charImg, sx, sy, sWidth, sHeight, 
-                    drawX + specificXOffset + shakeX + slideX, (gameY + visualAreaHeight - drawHeight) + shakeY, 
+                    drawX + shakeX + slideX, (gameY + visualAreaHeight - drawHeight) + shakeY, 
                     drawWidth, drawHeight
                 );
                 ctx.imageSmoothingEnabled = true;
