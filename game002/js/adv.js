@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.46";
+const VER_ADV = "0.4.47";
 
 // Global per-atlas calibration relative to Igari. Neutral sprites compared at
 // equal cell widths, excluding hats/hair ornaments; non-human forms are visual estimates.
@@ -21,8 +21,8 @@ const advPortraitScales = Object.freeze({
     'casinoboss.webp': 1.38,
     'monban.webp': 1.09,
     'nurse.webp': 0.82,
-    'hir_sokolov.webp': 1.16,
-    'hir_sokolov_shadow.webp': 1.16,
+    'hir_sokolov.webp': 1.00,
+    'hir_sokolov_shadow.webp': 1.00,
     'godai.webp': 1.10,
     'godaimo.webp': 1.10,
     'yamata.webp': 1.10,
@@ -191,7 +191,7 @@ class ADVManager {
                         console.warn(`[ADVManager] 画像読み込み失敗: img/${name}`);
                         resolve();
                     };
-                    const version = ['hiragi01.webp', 'hir_flight.webp', 'hiragi_jiki.webp', 'hir_fortress_boss.webp'].includes(name)
+                    const version = ['hir_sokolov.webp', 'hir_sokolov_shadow.webp', 'hiragi01.webp', 'hir_flight.webp', 'hiragi_jiki.webp', 'hir_fortress_boss.webp'].includes(name)
                         ? '?v=2' : '';
                     image.src = `img/${name}${version}`;
                 });
