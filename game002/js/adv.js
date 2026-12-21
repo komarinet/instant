@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.41";
+const VER_ADV = "0.4.42";
 
 function advPortraitGrid(key) {
     if (key === 'hir_sokolov.webp') return { cols: 2, rows: 1 };
@@ -48,7 +48,37 @@ const advDefaultExitFrames = 36;
 
 function advExitDirection(cut, suffix) {
     const direction = cut['characterExit' + suffix];
-    return cut['character' + suffix] && (direction === 'left' || direction === 'right') ? direction : null;
+    return cut['character' + suffix] && ['left', 'right', 'stripes'].includes(direction) ? direction : null;
+}
+
+const advStripeCount = 16;
+
+// Shuffle once per cut/portrait; the same bands stay gone on every frame.
+function advStripeOrder(cutIndex, suffix) {
+    let seed = (Math.imul(cutIndex + 1, 0x9e3779b1) ^ Math.imul(Number(suffix || 1), 0x85ebca6b)) >>> 0;
+    const order = Array.from({ length: advStripeCount }, (_, i) => i);
+    for (let i = order.length - 1; i > 0; i--) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        const j = Math.floor(seed / 4294967296 * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+    }
+    return order;
+}
+
+function advClipStripes(ctx, x, y, width, height, order, gone) {
+    if (gone <= 0) return;
+    const hidden = new Set(order.slice(0, gone));
+    ctx.beginPath();
+    // Adjacent visible bands share one rectangle to avoid seams.
+    let start = 0;
+    while (start < order.length) {
+        if (hidden.has(start)) { start++; continue; }
+        let end = start + 1;
+        while (end < order.length && !hidden.has(end)) end++;
+        ctx.rect(x + width * start / order.length, y, width * (end - start) / order.length, height);
+        start = end;
+    }
+    ctx.clip();
 }
 
 function advExitFrames(cut, suffix) {
@@ -162,6 +192,7 @@ class ADVManager {
     showCut(index) {
         clearTimeout(this.transitionTimeout);
         this.index = index;
+        this.stripeOrders = Object.fromEntries(advPortraitSuffixes.map(suffix => [suffix, advStripeOrder(index, suffix)]));
         this.page = 0;
         this.pageCount = 1;
         this.pageFrames = 0;
@@ -434,16 +465,23 @@ class ADVManager {
                 const drawX = gameX + (column[cData.position] + 0.5) * slotWidth - drawWidth / 2;
 
                 let exitX = 0;
+                let stripesGone = 0;
                 if (cData.exit && !still) {
                     if (exitElapsed >= cData.exitFrames) return;
                     const t = exitElapsed / cData.exitFrames;
-                    const destination = cData.exit === 'left' ? gameX - drawWidth : gameX + gameWidth;
-                    exitX = (destination - drawX) * t;
+                    if (cData.exit === 'stripes') {
+                        stripesGone = Math.floor(t * advStripeCount);
+                    } else {
+                        const destination = cData.exit === 'left' ? gameX - drawWidth : gameX + gameWidth;
+                        exitX = (destination - drawX) * t;
+                    }
                 }
                 const x = drawX + shakeX + slideX + exitX;
                 const y = gameY + visualAreaHeight - drawHeight + shakeY;
                 ctx.save();
                 ctx.imageSmoothingEnabled = false;
+                if (stripesGone) advClipStripes(ctx, x, y, drawWidth, drawHeight,
+                    this.stripeOrders[cData.suffix], stripesGone);
                 // Flip the selected sprite cell about its own centre without moving its slot.
                 if (cData.flip) {
                     ctx.translate(x + drawWidth, y);

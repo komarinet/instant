@@ -16,7 +16,7 @@ const fieldNames = {
     character2: '副立ち絵', characterPosition2: '副立ち位置', spriteIndex2: '副表情',
     character3: '第3立ち絵', characterPosition3: '第3立ち位置', spriteIndex3: '第3表情', item: 'アイテム', itemPosition: 'アイテムの位置',
     characterFlip: '主立ち絵の左右反転', characterFlip2: '副立ち絵の左右反転', characterFlip3: '第3立ち絵の左右反転',
-    characterExit: '主立ち絵の退場方向', characterExit2: '副立ち絵の退場方向', characterExit3: '第3立ち絵の退場方向',
+    characterExit: '主立ち絵の退場方法', characterExit2: '副立ち絵の退場方法', characterExit3: '第3立ち絵の退場方法',
     characterExitFrames: '主立ち絵の退場時間', characterExitFrames2: '副立ち絵の退場時間', characterExitFrames3: '第3立ち絵の退場時間',
     itemScale: 'アイテムの大きさ（%）', itemFrame: 'アイテムの枠', effect: '演出',
     effectFrames: '演出の長さ（フレーム）', effectStrength: '演出の強さ（%）', maskBg: '円形切替の次の背景',
@@ -537,7 +537,7 @@ function validateCut(cut, original) {
             const [min, max] = ranges[key];
             valid = Number.isInteger(value) && value >= min && value <= max;
         } else if (/^characterExit[23]?$/.test(key)) {
-            valid = value === 'left' || value === 'right';
+            valid = ['left', 'right', 'stripes'].includes(value);
         } else if (/^characterExitFrames[23]?$/.test(key)) {
             valid = Number.isInteger(value) && value >= 6 && value <= 900;
         } else if (/^spriteIndex[23]?$/.test(key)) {
