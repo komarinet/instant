@@ -15,6 +15,7 @@ const fieldNames = {
     characterPosition: '主立ち位置', spriteIndex: '主表情',
     character2: '副立ち絵', characterPosition2: '副立ち位置', spriteIndex2: '副表情',
     character3: '第3立ち絵', characterPosition3: '第3立ち位置', spriteIndex3: '第3表情', item: 'アイテム', itemPosition: 'アイテムの位置',
+    characterFlip: '主立ち絵の左右反転', characterFlip2: '副立ち絵の左右反転', characterFlip3: '第3立ち絵の左右反転',
     itemScale: 'アイテムの大きさ（%）', itemFrame: 'アイテムの枠', effect: '演出',
     effectFrames: '演出の長さ（フレーム）', effectStrength: '演出の強さ（%）', maskBg: '円形切替の次の背景',
     advanceMode: 'コマ送り', sound: '効果音', se: '振動・ビープ音', bgm: 'BGM',
@@ -138,12 +139,14 @@ const slots = ['', '2', '3'].map((suffix, index) => {
     const portrait = fieldset.querySelector('.portrait');
     const position = fieldset.querySelector('.position');
     const expression = fieldset.querySelector('.expression');
+    const flip = fieldset.querySelector('.portrait-flip');
     const grid = fieldset.querySelector('.expressions');
     addChoices(portrait, portraits, '表示しない', portraitNames);
-    portrait.addEventListener('change', () => edit({ ['character' + suffix]: portrait.value || null, ['spriteIndex' + suffix]: portrait.value ? 0 : null }));
+    portrait.addEventListener('change', () => edit({ ['character' + suffix]: portrait.value || null, ['spriteIndex' + suffix]: portrait.value ? 0 : null, ['characterFlip' + suffix]: null }));
     position.addEventListener('change', () => edit({ ['characterPosition' + suffix]: position.value || null }));
     expression.addEventListener('change', () => edit({ ['spriteIndex' + suffix]: Number(expression.value) }));
-    return { suffix, portrait, position, expression, grid };
+    flip.addEventListener('change', () => edit({ ['characterFlip' + suffix]: flip.checked ? true : null }));
+    return { suffix, portrait, position, expression, grid, flip };
 });
 
 const sceneLabel = scene => routeNames[scene.routeId] + ' / ' + scene.label;
@@ -203,10 +206,10 @@ function renderCutList() {
 const thumbnails = new ADVManager({ audio: false });
 
 async function showExpressions(slot, key, index) {
-    const { grid, expression, position, suffix } = slot;
+    const { grid, expression, position, suffix, flip } = slot;
     grid.replaceChildren();
     expression.replaceChildren();
-    position.disabled = expression.disabled = !key;
+    position.disabled = expression.disabled = flip.disabled = !key;
     if (!key) return;
     const { cols, rows } = advPortraitGrid(key);
     const count = cols * rows;
@@ -235,6 +238,7 @@ async function showExpressions(slot, key, index) {
         const y = Math.floor(Math.floor(frame / cols) * image.height / rows) + 3;
         thumb.getContext('2d').drawImage(image, x, y, cropW, cropH,
             (96 - cropW * scale) / 2, (80 - cropH * scale) / 2, cropW * scale, cropH * scale);
+        if (flip.checked) thumb.style.transform = 'scaleX(-1)';
         button.append(thumb, String(frame));
         button.addEventListener('click', () => edit({ ['spriteIndex' + suffix]: frame }));
         grid.append(button);
@@ -295,9 +299,10 @@ function renderFields() {
     $('scene-note').value = draft().note;
     showSpeakerColor(cut.speaker ?? '');
     for (const slot of slots) {
-        const { suffix, portrait, position } = slot;
+        const { suffix, portrait, position, flip } = slot;
         const key = cut['character' + suffix] ?? '';
         portrait.value = key;
+        flip.checked = cut['characterFlip' + suffix] === true;
         position.value = cut['characterPosition' + suffix] ?? '';
         void showExpressions(slot, key, cut['spriteIndex' + suffix] ?? 0);
     }
@@ -464,8 +469,8 @@ function replaceCuts(cuts, index) {
 function insertCut(before, duplicate = false) {
     const cuts = draft().cuts.slice();
     const previous = selectedCut()?.data ?? {};
-    const { bg, character, character2, spriteIndex, spriteIndex2, isRight, characterPosition, characterPosition2, character3, characterPosition3, spriteIndex3 } = previous;
-    const layout = { bg, character, character2, spriteIndex, spriteIndex2, isRight, characterPosition, characterPosition2, character3, characterPosition3, spriteIndex3 };
+    const { bg, character, character2, spriteIndex, spriteIndex2, isRight, characterPosition, characterPosition2, character3, characterPosition3, spriteIndex3, characterFlip, characterFlip2, characterFlip3 } = previous;
+    const layout = { bg, character, character2, spriteIndex, spriteIndex2, isRight, characterPosition, characterPosition2, character3, characterPosition3, spriteIndex3, characterFlip, characterFlip2, characterFlip3 };
     const data = duplicate ? { ...previous } : Object.fromEntries(Object.entries(layout).filter(([, value]) => value !== undefined));
     const index = Math.max(0, selected + (before ? 0 : 1));
     cuts.splice(index, 0, { id: newCutId(), data, note: '' });
@@ -508,7 +513,7 @@ function validateCut(cut, original) {
             const portrait = cut[key.replace('spriteIndex', 'character')];
             const { rows, cols } = advPortraitGrid(portrait);
             valid = Boolean(portrait) && Number.isInteger(value) && value >= 0 && value < rows * cols;
-        } else if (checkFields.includes(key) || key === 'isRight') valid = typeof value === 'boolean';
+        } else if (checkFields.includes(key) || key === 'isRight' || /^characterFlip[23]?$/.test(key)) valid = typeof value === 'boolean';
         else valid = ['speaker', 'text', 'place', 'time'].includes(key) && typeof value === 'string';
         if (!valid) throw Error('計画書の「' + (Object.hasOwn(fieldNames, key) ? fieldNames[key] : key) + '」に使えない値があります。');
     }

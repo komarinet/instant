@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.39";
+const VER_ADV = "0.4.40";
 
 function advPortraitGrid(key) {
     if (key === 'hir_sokolov.webp') return { cols: 2, rows: 1 };
@@ -365,6 +365,7 @@ class ADVManager {
             key: currentMsg['character' + suffix],
             spIndex: currentMsg['spriteIndex' + suffix],
             position: currentMsg['characterPosition' + suffix],
+            flip: currentMsg['characterFlip' + suffix] === true,
             fallback: preferred[i]
         })).filter(actor => actor.key);
 
@@ -405,13 +406,19 @@ class ADVManager {
                 const drawWidth = sWidth * scale;
                 const drawX = gameX + (column[cData.position] + 0.5) * slotWidth - drawWidth / 2;
 
+                const x = drawX + shakeX + slideX;
+                const y = gameY + visualAreaHeight - drawHeight + shakeY;
+                ctx.save();
                 ctx.imageSmoothingEnabled = false;
-                ctx.drawImage(
-                    charImg, sx, sy, sWidth, sHeight, 
-                    drawX + shakeX + slideX, (gameY + visualAreaHeight - drawHeight) + shakeY, 
-                    drawWidth, drawHeight
-                );
-                ctx.imageSmoothingEnabled = true;
+                // Flip the selected sprite cell about its own centre without moving its slot.
+                if (cData.flip) {
+                    ctx.translate(x + drawWidth, y);
+                    ctx.scale(-1, 1);
+                    ctx.drawImage(charImg, sx, sy, sWidth, sHeight, 0, 0, drawWidth, drawHeight);
+                } else {
+                    ctx.drawImage(charImg, sx, sy, sWidth, sHeight, x, y, drawWidth, drawHeight);
+                }
+                ctx.restore();
             }
         });
        
