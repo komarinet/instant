@@ -7,7 +7,7 @@ window.StageConfigs['hiragi'] = {
     },
     updateBackground: function(stg, sW, sH) {},
     drawBackground: function(stg, ctx, sW, sH) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.4)'; ctx.fillRect(0, 0, sW, sH);
+        ctx.fillStyle = 'rgba(8, 0, 18, 0.13)'; ctx.fillRect(0, 0, sW, sH);
     },
     getEnemyData: function(type) {
         const dpr = window.devicePixelRatio || 1;
@@ -21,6 +21,10 @@ window.StageConfigs['hiragi'] = {
     },
     transformEnemy: function(e, ctx) {
         if (e.type === 'typea') ctx.rotate(e.angle * 2);
+        if (e.type === "typeboss") {
+            const breath = 1 + 0.045 * Math.sin(e.angle * 1.6);
+            ctx.scale(breath, 1 / breath);
+        }
     },
     updateWaves: function(stg, timer, sW, sH) {
         // ★追加：パワーレベル4以上なら難易度アップ（1.3倍）

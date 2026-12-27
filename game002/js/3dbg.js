@@ -145,7 +145,7 @@ class BGManager3D {
             window.BG3DObjects.createGround(this);
             window.BG3DObjects.createBuildings(this);
             window.BG3DObjects.createClouds(this);
-            window.BG3DObjects.createCandles(this);
+            if (!window.createUnderworld) window.BG3DObjects.createCandles(this);
             window.BG3DObjects.createSpace(this);
             window.BG3DObjects.createFinalStage(this);
         }
@@ -311,6 +311,13 @@ class BGManager3D {
             if (this.currentStage !== currentStage) {
                 this.setStage(currentStage);
             }
+        }
+
+        if (this.stageKey === "hiragi" && window.createUnderworld) {
+            this.underworld ??= window.createUnderworld(THREE, this.textures.ground2);
+            this.underworld(this.renderer, window.getBattleStage?.());
+            requestAnimationFrame(ts => this.loop(ts));
+            return;
         }
 
         if (this.stageKey === "kagami" && window.TokyoStage?.drawCity(this.renderer, window.getBattleStage?.())) {

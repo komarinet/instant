@@ -111,6 +111,14 @@ class Bullet {
     draw(ctx) {
         if (this.text) {
             ctx.fillStyle = this.color; ctx.font = 'bold 20px "Segoe UI"'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            if (window.getBattleStage?.()?.stgId === "hiragi") {
+                ctx.save();
+                ctx.strokeStyle = "#210619";
+                ctx.lineWidth = 3;
+                ctx.lineJoin = "round";
+                ctx.strokeText(this.text, this.x, this.y);
+                ctx.restore();
+            }
             ctx.shadowColor = 'rgba(255,255,255,0.8)'; ctx.shadowBlur = 5; ctx.fillText(this.text, this.x, this.y);
             ctx.shadowBlur = 0; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
         } else {
