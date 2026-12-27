@@ -1,36 +1,36 @@
-const VER_ADV = "0.4.50";
+const VER_ADV = "0.4.51";
 
-// Global per-atlas calibration relative to Igari. Neutral sprites compared at
-// equal cell widths, excluding hats/hair ornaments; non-human forms are visual estimates.
-// Keep alternate forms paired, and do not change scale from cut to cut or by actor count.
-const advPortraitScales = Object.freeze({
-    'hiragi01.webp': 0.82,
-    'igari02.webp': 0.91,
-    'igari01.webp': 1.00,
-    'kagami.webp': 0.78,
-    'kagekagami.webp': 0.78,
-    'shiina.webp': 1.02,
-    'urashiina.webp': 1.02,
-    'jingu.webp': 1.10,
-    'kagejingu.webp': 1.10,
-    'eiji.webp': 1.07,
-    'uraeiji.webp': 1.07,
-    'tadashige.webp': 1.20,
-    'cap.webp': 1.06,
-    'cap01.webp': 1.06,
-    'casinoboss.webp': 1.38,
-    'monban.webp': 1.09,
-    'nurse.webp': 0.82,
-    'hir_sokolov.webp': 1.00,
-    'hir_sokolov_shadow.webp': 1.00,
-    'godai.webp': 1.10,
-    'godaimo.webp': 1.10,
-    'yamata.webp': 1.10,
+// Pixels measured on the transparent full-length portraits.
+const advCast = Object.freeze({
+    'igari02.webp': { cm: 178, center: 255, crown: 27, foot: 1230 },
+    'kagami.webp': { cm: 165, center: 174, crown: 106, foot: 1231 },
+    'hiragi01.webp': { cm: 158, center: 320, crown: 263, foot: 2047 },
+    'shiina.webp': { cm: 174, center: 225, crown: 74, foot: 1217 },
+    'eiji.webp': { cm: 172, center: 189, crown: 99, foot: 1217 },
+    'tadashige.webp': { cm: 181, center: 224, crown: 51, foot: 1217 },
+    'jingu.webp': { cm: 189, center: 235, crown: 38, foot: 1235 },
+    'nurse.webp': { cm: 156, center: 167, crown: 213, foot: 1233 },
+    'hir_sokolov.webp': { cm: 184, center: 232, crown: 52, foot: 1232 },
+    'cap.webp': { cm: 177, center: 315, crown: 84, foot: 1010 },
+    'monban.webp': { cm: 193, center: 229, crown: 22, foot: 1010 },
+    'casinoboss.webp': { cm: 170, center: 268, crown: 111, foot: 1012 },
+    'godai.webp': { cm: 205, center: 245, crown: 74, foot: 994 },
+    'yamata.webp': { cm: null, center: 495, crown: 10, foot: 1007 },
 });
-
-const advEyeLine = {
-    'igari02.webp': .18, 'hiragi01.webp': .26, 'kagami.webp': .16, 'kagekagami.webp': .23
+const advVariants = {
+    kagekagami: 'kagami', kagejingu: 'jingu', urashiina: 'shiina', uraeiji: 'eiji',
+    hir_sokolov_shadow: 'hir_sokolov', cap01: 'cap', godaimo: 'godai', igari01: 'igari02'
 };
+// Approximate crown within each legacy expression cell, excluding hats.
+const advCrown = {
+    igari02:.035, hiragi01:.116, kagami:.035, shiina:.09, jingu:.065, eiji:.105,
+    tadashige:.12, nurse:.105, hir_sokolov:.065, cap:.16, monban:.08,
+    casinoboss:.255, godai:.06, yamata:0
+};
+const advFloor = 70;
+function advPixelsPerCm(width, height, zoom = 1.3) {
+    return Math.min(Math.min(width / 100, height / 145) * zoom / 1.3, height / 139);
+}
 
 function advPortraitGrid(key) {
     if (key === 'hir_sokolov.webp') return { cols: 2, rows: 1 };
@@ -228,7 +228,8 @@ class ADVManager {
     }
 
     loadImages(images) {
-        return Promise.all([...new Set(images)].map(name => {
+        const sources = images.flatMap(key => advCast[key] ? [key, 'portraits/' + key] : [key]);
+        return Promise.all([...new Set(sources)].map(name => {
             if (!this.imageRequests.has(name)) {
                 const request = new Promise(resolve => {
                     const image = new Image();
@@ -516,7 +517,7 @@ class ADVManager {
         const charsToDraw = this.dialogueLayouts?.[this.index] ?? advPortraitActors(currentMsg, this.routeId ?? window.selectedCharId);
         const column = { left: 0, center: 1, right: 2 };
         // Portraits may overlap like a visual novel; keep stable, evenly spaced anchors.
-        const portraitWidth = Math.min(gameWidth * .63, visualAreaHeight * .61);
+        const density = advPixelsPerCm(gameWidth, visualAreaHeight, this.portraitZoom ?? 1.3);
         const offset = Math.min(gameWidth * .24, visualAreaHeight * .4);
         const anchors = [.5 - offset/gameWidth, .50, .5 + offset/gameWidth];
         ctx.save();
@@ -525,23 +526,34 @@ class ADVManager {
         ctx.clip();
         charsToDraw.forEach(cData => {
             if (!cData.key) return;
-            const charImg = this.assets[cData.key];
+            const full = !cData.spIndex && this.assets['portraits/' + cData.key];
+            const charImg = full || this.assets[cData.key];
             if (charImg && charImg.naturalWidth > 0) {
-                const { cols, rows } = advPortraitGrid(cData.key);
-                const index = cData.spIndex || 0;
-               
-                const bleedX = 1, bleedTop = 3, bleedBottom = ['igari02.webp','kagami.webp'].includes(cData.key) ? 16 : 1;
-                const sx = Math.floor((index % cols) * (charImg.width / cols)) + bleedX;
-                const sy = Math.floor(Math.floor(index / cols) * (charImg.height / rows)) + bleedTop;
-                const sWidth = Math.floor(charImg.width / cols) - bleedX * 2;
-                const sHeight = Math.floor(charImg.height / rows) - bleedTop - bleedBottom;
-
-                const charScale = advPortraitScales[cData.key] ?? 1.0;
-                const baseScale = Math.min(portraitWidth * charScale / sWidth, visualAreaHeight * 0.98 / sHeight);
-                const scale = baseScale * (this.portraitZoom ?? 1.3);
+                const id = cData.key.replace(/\.webp$/, '');
+                const base = advVariants[id] ?? id;
+                const model = advCast[base + '.webp'];
+                const visible = (model?.cm ?? 165) - advFloor;
+                let sx = 0, sy = 0, sWidth = charImg.width, sHeight = charImg.height;
+                let center = sWidth / 2, scale;
+                if (full) {
+                    const pxPerCm = (model.foot - model.crown) / (model.cm ?? visible);
+                    sHeight = model.foot - (model.cm ? advFloor * pxPerCm : 0);
+                    center = model.center;
+                    scale = density / pxPerCm;
+                } else {
+                    const { cols, rows } = advPortraitGrid(cData.key);
+                    const index = cData.spIndex || 0;
+                    sx = Math.floor((index % cols) * charImg.width / cols) + 1;
+                    sy = Math.floor(Math.floor(index / cols) * charImg.height / rows) + 3;
+                    sWidth = Math.floor(charImg.width / cols) - 2;
+                    sHeight = Math.floor(charImg.height / rows) - (['igari02','kagami'].includes(id) ? 19 : 4);
+                    center = sWidth / 2;
+                    scale = density * visible / (sHeight * (1 - (advCrown[base] ?? .08)));
+                }
                 const drawHeight = sHeight * scale;
                 const drawWidth = sWidth * scale;
-                const drawX = gameX + anchors[column[cData.position]] * gameWidth - drawWidth / 2;
+                const drawX = gameX + anchors[column[cData.position]] * gameWidth
+                    - (cData.flip ? sWidth - center : center) * scale;
 
                 let exitX = 0;
                 let stripesGone = 0;
@@ -556,10 +568,7 @@ class ADVManager {
                     }
                 }
                 const x = drawX + shakeX + (cData.listening ? 0 : slideX) + exitX;
-                // Align eye lines where the frame allows it, keeping the bottom crop hidden.
-                const eye = advEyeLine[cData.key] ?? .23;
-                const desiredTop = visualAreaHeight * .30 - drawHeight * eye;
-                const y = gameY + Math.max(0, visualAreaHeight - drawHeight + 1, desiredTop) + shakeY;
+                const y = gameY + visualAreaHeight - drawHeight + 1 + shakeY;
                 ctx.save();
                 ctx.imageSmoothingEnabled = true;
                 ctx.imageSmoothingQuality = 'high';
