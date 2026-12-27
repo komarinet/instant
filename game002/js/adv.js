@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.49";
+const VER_ADV = "0.4.50";
 
 // Global per-atlas calibration relative to Igari. Neutral sprites compared at
 // equal cell widths, excluding hats/hair ornaments; non-human forms are visual estimates.
@@ -7,8 +7,8 @@ const advPortraitScales = Object.freeze({
     'hiragi01.webp': 0.82,
     'igari02.webp': 0.91,
     'igari01.webp': 1.00,
-    'kagami.webp': 0.82,
-    'kagekagami.webp': 0.82,
+    'kagami.webp': 0.78,
+    'kagekagami.webp': 0.78,
     'shiina.webp': 1.02,
     'urashiina.webp': 1.02,
     'jingu.webp': 1.10,
@@ -29,7 +29,7 @@ const advPortraitScales = Object.freeze({
 });
 
 const advEyeLine = {
-    'igari02.webp': .18, 'hiragi01.webp': .26, 'kagami.webp': .23, 'kagekagami.webp': .23
+    'igari02.webp': .18, 'hiragi01.webp': .26, 'kagami.webp': .16, 'kagekagami.webp': .23
 };
 
 function advPortraitGrid(key) {
@@ -240,7 +240,7 @@ class ADVManager {
                         console.warn(`[ADVManager] 画像読み込み失敗: img/${name}`);
                         resolve();
                     };
-                    const version = name === 'igari02.webp' ? '?v=3' : ['hir_sokolov.webp', 'hir_sokolov_shadow.webp', 'hiragi01.webp', 'hir_flight.webp', 'hiragi_jiki.webp', 'hir_fortress_boss.webp'].includes(name)
+                    const version = ['igari02.webp', 'kagami.webp'].includes(name) ? '?v=3' : ['hir_sokolov.webp', 'hir_sokolov_shadow.webp', 'hiragi01.webp', 'hir_flight.webp', 'hiragi_jiki.webp', 'hir_fortress_boss.webp'].includes(name)
                         ? '?v=2' : '';
                     image.src = `img/${name}${version}`;
                 });
@@ -530,7 +530,7 @@ class ADVManager {
                 const { cols, rows } = advPortraitGrid(cData.key);
                 const index = cData.spIndex || 0;
                
-                const bleedX = 1, bleedTop = 3, bleedBottom = cData.key === 'igari02.webp' ? 16 : 1;
+                const bleedX = 1, bleedTop = 3, bleedBottom = ['igari02.webp','kagami.webp'].includes(cData.key) ? 16 : 1;
                 const sx = Math.floor((index % cols) * (charImg.width / cols)) + bleedX;
                 const sy = Math.floor(Math.floor(index / cols) * (charImg.height / rows)) + bleedTop;
                 const sWidth = Math.floor(charImg.width / cols) - bleedX * 2;

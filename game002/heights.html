@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>身長比較 | RE:CAUSES</title>
+<style>
+*{box-sizing:border-box}
+body{background:#09111e;color:#f3f7ff;font:15px/1.6 system-ui,sans-serif;margin:0;padding:24px clamp(12px,3vw,52px);color-scheme:dark}
+a,small{color:#81e9ec}header,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between}small{letter-spacing:.2em;font-weight:700}
+h1{font-size:26px;margin:4px 0}p{margin:6px 0 16px;color:#b4c5dc}
+button,input,select{font:inherit;background:#17283f;color:white;padding:7px 12px;border:1px solid #405773;border-radius:6px}
+button,select{cursor:pointer}button[aria-pressed=true]{color:#092134;background:#8aebec}button:hover{border-color:#8aebec}
+#chart{display:flex;overflow-x:auto;margin:16px 0;background:#101f34;border:1px solid #334761;border-radius:10px}
+article{text-align:center;flex:1 0 146px;min-width:0;border-right:1px solid #273956;padding-bottom:14px}
+canvas{display:block;width:100%;height:368px}
+.ruler{min-width:0;position:sticky;left:0;flex:0 0 44px;background:#15263b;z-index:1}
+strong{display:block;font-size:14px;padding:10px 0 5px}
+input{width:72px;color:#98fcff;font:bold 18px monospace;padding:5px}
+span{font-size:12px;color:#a2b8d4}
+#list{display:flex;gap:8px;flex-wrap:wrap}#list button{font-size:13px;padding:6px 10px}
+#hint{font-size:13px}
+</style>
+<header><div><small>RE:CAUSES　/　CAST</small><h1>身長比較</h1></div><a href="editor.html">イベントエディターへ</a></header>
+<p>身長は比較用の仮案です。数値を変えるとこの端末に保存されます。本編には影響しません。</p>
+<nav><button id="proposal" aria-pressed="true">身長案</button><button id="actual" aria-pressed="false">ADVの表示比</button>
+<select id="order" aria-label="並び順"><option>登場人物順</option><option>背の高い順</option><option>背の低い順</option></select>
+<button id="reset">初期案に戻す</button></nav>
+<div id="chart"></div>
+<p id="hint"></p>
+<nav><b>比較する人物</b><button id="all">全員</button><button id="trio">猪狩・柊・各務</button></nav>
+<p>名前を押すと表示を切り替えられます。影や別形態は同じ人物にまとめています。</p>
+<div id="list"></div>
+<script src="js/adv.js?v=0450"></script>
+<script>
+// Approximate crown position in the first expression, ignoring hats.
+const actors = [
+ ['igari02','猪狩 俊基',178,.035],['hiragi01','柊 千華',158,.116],['kagami','各務 栞',165,.035],
+ ['shiina','椎名 護',174,.09],['jingu','神宮寺 恒成',189,.065],['eiji','椎名 衛二',172,.105],
+ ['tadashige','椎名 忠重',181,.12],['nurse','桧山 ひより',156,.105],['hir_sokolov','ソコロフ',184,.065],
+ ['cap','ジョン・サクラダ',177,.16],['monban','門番',193,.08],['casinoboss','カジノオーナー',170,.255],
+ ['godai','G・O・D・A・I',205,.06],['yamata','ヤマタノオロチ',null,0]
+].map(([id,name,initial,crown])=>({id,name,initial,crown,cm:initial,visible:true}));
+const el=id=>document.getElementById(id);
+const storage='recauses.heights.v1';
+try {
+ const values=JSON.parse(localStorage.getItem(storage)||'{}');
+ for(const a of actors) if(a.initial && Number.isInteger(values[a.id]) && values[a.id]>=130 && values[a.id]<=220) a.cm=values[a.id];
+} catch {}
+function save(){
+ try{localStorage.setItem(storage,JSON.stringify(Object.fromEntries(actors.map(a=>[a.id,a.cm]))))}catch{}
+}
+let actual=false;
+const y=cm=>24+(220-cm)*3.2;
+function paint(canvas,a){
+ const w=canvas.clientWidth,h=368;
+ canvas.width=w*2;canvas.height=h*2;
+ const c=canvas.getContext('2d');
+ c.scale(2,2);
+ c.font='12px monospace';c.textAlign='center';
+ if(!actual) for(let n=130;n<=220;n+=10){
+    c.fillStyle='#415571';
+    if(!a)c.fillStyle='#bfd2e9';
+    if(!a)c.fillText(n,w/2,y(n)+4);
+    else c.fillRect(0,y(n),w,1);
+ }
+ if(!a)return;
+ const img=a.img;
+ if(!img.naturalWidth)return;
+ const key=a.id+'.webp';
+ const {cols,rows}=advPortraitGrid(key);
+ const sw=Math.floor(img.width/cols)-2,sh=Math.floor(img.height/rows)-(['igari02','kagami'].includes(a.id)?19:4);
+ const ratio=sw/sh;
+ let height,top;
+ if(actual){
+    height=Math.min(.61*advPortraitScales[key]/ratio,.98)*h*1.3;
+    top=Math.max(0,h-height+1,.30*h-height*(advEyeLine[key]??.23));
+ }else if(a.cm){
+    height=Math.max(230,Math.min(350,195/ratio));
+    top=y(a.cm)-a.crown*height;
+    c.fillStyle='#76efff';c.fillRect(0,y(a.cm),w,2);
+ }else{
+    height=205;top=h-height;
+ }
+ const width=height*ratio;
+ c.imageSmoothingQuality='high';
+ c.drawImage(img,1,3,sw,sh,(w-width)/2,top,width,height);
+}
+const resize=new ResizeObserver(entries=>entries.forEach(({target})=>paint(target,target.actor)));
+function draw(){
+ resize.disconnect();
+ const chart=el('chart');
+ chart.replaceChildren();el('list').replaceChildren();
+ el('actual').setAttribute('aria-pressed',actual);
+ el('proposal').setAttribute('aria-pressed',!actual);
+ el('hint').textContent=actual?'横幅に余裕がある画面での標準倍率を再現。各枠は左右を切り取っています。':'単位はcm。水色の線が仮の身長です。上半身のみの素材なので頭頂位置は目安です。ヤマタノオロチは縮尺外です。';
+ if(!actual){
+    const ruler=document.createElement('canvas');ruler.className='ruler';chart.append(ruler);resize.observe(ruler);
+ }
+ const sorted=actors.slice();
+ if(el('order').selectedIndex)sorted.sort((a,b)=>!a.cm?1:!b.cm?-1:(a.cm-b.cm)*(el('order').selectedIndex===1?-1:1));
+ for(const a of sorted){
+    const toggle=document.createElement('button');
+    toggle.textContent=a.name+(a.cm?'　'+a.cm+' cm':'');
+    toggle.setAttribute('aria-pressed',a.visible);
+    toggle.onclick=()=>{a.visible=!a.visible;draw()};
+    el('list').append(toggle);
+    if(!a.visible)continue;
+    const card=document.createElement('article');
+    const canvas=document.createElement('canvas');canvas.actor=a;
+    const name=document.createElement('strong');name.textContent=a.name;
+    const unit=document.createElement('span');
+    card.append(canvas,name);
+    if(a.cm && !actual){
+        const input=document.createElement('input');
+        input.type='number'; input.min=130;input.max=220;input.value=a.cm;
+        input.setAttribute('aria-label',a.name+'の身長');
+        input.onchange=()=>{
+            if(!input.value||!input.validity.valid){input.value=a.cm;return}
+            a.cm=Number(input.value);save();draw();
+        };
+        card.append(input);unit.textContent=' cm';
+    }else unit.textContent=actual?'ADV':'縮尺外';
+    card.append(unit);chart.append(card);resize.observe(canvas);
+    if(!a.img){
+        a.img=new Image();
+        a.img.onload=()=>{if(a.canvas?.isConnected)paint(a.canvas,a)};
+        a.img.src='img/'+a.id+'.webp?v=3';
+    }
+    a.canvas=canvas;
+ }
+}
+el('actual').onclick=()=>{actual=true;draw()};
+el('proposal').onclick=()=>{actual=false;draw()};
+el('order').onchange=draw;
+el('all').onclick=()=>{actors.forEach(a=>a.visible=true);draw()};
+el('trio').onclick=()=>{actors.forEach((a,i)=>a.visible=i<3);draw()};
+el('reset').onclick=()=>{actors.forEach(a=>a.cm=a.initial);save();draw()};
+draw();
+</script>
+</html>

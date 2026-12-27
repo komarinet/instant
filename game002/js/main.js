@@ -50,7 +50,7 @@ try {
 } catch { /* Storage can be disabled. */ }
 function applyPortraitSize() {
     advManager.portraitZoom = portraitSize / 100;
-    sizeButton.textContent = `立ち絵 ${portraitSize}%`;
+    sizeButton.textContent = "立ち絵サイズ";
 }
 applyPortraitSize();
 sizeButton.addEventListener('click', () => {
