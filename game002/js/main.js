@@ -40,6 +40,25 @@ function setAuto(enabled) {
 }
 autoButton.addEventListener('click', () => setAuto(!advManager.autoPlay)); 
 
+const sizeButton = document.getElementById('portrait-size');
+const portraitSizes = [100, 115, 130, 145];
+const sizeKey = 'recauses.portraitSize';
+let portraitSize = 130;
+try {
+    const saved = Number(localStorage.getItem(sizeKey));
+    if (portraitSizes.includes(saved)) portraitSize = saved;
+} catch { /* Storage can be disabled. */ }
+function applyPortraitSize() {
+    advManager.portraitZoom = portraitSize / 100;
+    sizeButton.textContent = `立ち絵 ${portraitSize}%`;
+}
+applyPortraitSize();
+sizeButton.addEventListener('click', () => {
+    portraitSize = portraitSizes[(portraitSizes.indexOf(portraitSize) + 1) % portraitSizes.length];
+    applyPortraitSize();
+    try { localStorage.setItem(sizeKey, String(portraitSize)); } catch { /* Session only. */ }
+});
+
 let stgManager = null;
 window.getBattleStage = () => stgManager;
 let bgManager3D = null;
@@ -569,7 +588,7 @@ function loop(timestamp) {
     lastFrameTime = timestamp - (elapsed % FRAME_INTERVAL);
 
     const inEvent = advManager.isActive && (gameState.includes('ADV') || gameState.includes('DIALOGUE'));
-    if (autoButton.hidden === inEvent) autoButton.hidden = !inEvent;
+    if (autoButton.hidden === inEvent) autoButton.hidden = sizeButton.hidden = !inEvent;
     if (!inEvent && advManager.autoPlay) setAuto(false);
     if (gameState === 'UI') return;
     

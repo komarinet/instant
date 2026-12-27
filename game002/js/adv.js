@@ -1,4 +1,37 @@
-const VER_ADV = "0.4.47";
+const VER_ADV = "0.4.48";
+
+// Sharpen each Igari expression once, preserving alpha and avoiding transparent edges.
+const igariFrames = new WeakMap();
+function igariFrame(image, index, x, y, w, h) {
+    if (!igariFrames.has(image)) igariFrames.set(image, new Map());
+    const frames = igariFrames.get(image);
+    if (frames.has(index)) return frames.get(index);
+    const cell = document.createElement('canvas');
+    cell.width = w;
+    cell.height = h;
+    const ctx = cell.getContext('2d');
+    ctx.drawImage(image, x, y, w, h, 0, 0, w, h);
+    let pixels;
+    try { pixels = ctx.getImageData(0, 0, w, h); }
+    catch { frames.set(index, cell); return cell; }
+    const out = pixels.data;
+    const src = out.slice();
+    const stride = w * 8;
+    for (let row = 2; row < h - 2; row++) {
+        for (let col = 2; col < w - 2; col++) {
+            const i = 4 * (row * w + col);
+            if (Math.min(src[i+3], src[i-5], src[i+11], src[i-stride+3], src[i+stride+3]) < 240) continue;
+            for (let k = i; k < i + 3; k++) {
+                const avg = (src[k-8] + src[k+8] + src[k-stride] + src[k+stride]) / 4;
+                const detail = Math.max(-34, Math.min(24, (src[k] - avg) * 1.2));
+                out[k] = (src[k] - 128) * 1.08 + 128 + detail;
+            }
+        }
+    }
+    ctx.putImageData(pixels, 0, 0);
+    frames.set(index, cell);
+    return cell;
+}
 
 // Global per-atlas calibration relative to Igari. Neutral sprites compared at
 // equal cell widths, excluding hats/hair ornaments; non-human forms are visual estimates.
@@ -470,6 +503,10 @@ class ADVManager {
         // Portraits may overlap like a visual novel; keep stable, evenly spaced anchors.
         const portraitWidth = Math.min(gameWidth * 0.63, visualAreaHeight * 0.61);
         const anchors = [0.25, 0.50, 0.75];
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(gameX, gameY, gameWidth, visualAreaHeight);
+        ctx.clip();
         charsToDraw.forEach(cData => {
             if (!cData.key) return;
             const charImg = this.assets[cData.key];
@@ -484,7 +521,8 @@ class ADVManager {
                 const sHeight = Math.floor(charImg.height / rows) - bleedTop - bleedBottom;
 
                 const charScale = advPortraitScales[cData.key] ?? 1.0;
-                const scale = Math.min(portraitWidth * charScale / sWidth, visualAreaHeight * 0.98 / sHeight);
+                const baseScale = Math.min(portraitWidth * charScale / sWidth, visualAreaHeight * 0.98 / sHeight);
+                const scale = baseScale * (this.portraitZoom ?? 1);
                 const drawHeight = sHeight * scale;
                 const drawWidth = sWidth * scale;
                 const drawX = gameX + anchors[column[cData.position]] * gameWidth - drawWidth / 2;
@@ -502,23 +540,26 @@ class ADVManager {
                     }
                 }
                 const x = drawX + shakeX + slideX + exitX;
-                const y = gameY + visualAreaHeight - drawHeight + shakeY;
+                const y = gameY + Math.max(0, visualAreaHeight - drawHeight) + shakeY;
                 ctx.save();
-                ctx.imageSmoothingEnabled = false;
+                const igari = cData.key === 'igari02.webp';
+                const source = igari ? igariFrame(charImg, index, sx, sy, sWidth, sHeight) : charImg;
+                ctx.imageSmoothingEnabled = igari;
+                if (igari) ctx.imageSmoothingQuality = 'high';
                 if (stripesGone) advClipStripes(ctx, x, y, drawWidth, drawHeight,
                     this.stripeOrders[cData.suffix], stripesGone);
                 // Flip the selected sprite cell about its own centre without moving its slot.
                 if (cData.flip) {
                     ctx.translate(x + drawWidth, y);
                     ctx.scale(-1, 1);
-                    ctx.drawImage(charImg, sx, sy, sWidth, sHeight, 0, 0, drawWidth, drawHeight);
+                    ctx.drawImage(source, igari ? 0 : sx, igari ? 0 : sy, sWidth, sHeight, 0, 0, drawWidth, drawHeight);
                 } else {
-                    ctx.drawImage(charImg, sx, sy, sWidth, sHeight, x, y, drawWidth, drawHeight);
+                    ctx.drawImage(source, igari ? 0 : sx, igari ? 0 : sy, sWidth, sHeight, x, y, drawWidth, drawHeight);
                 }
                 ctx.restore();
             }
         });
-       
+        ctx.restore();
         ctx.globalAlpha = 1.0; 
 
         {
