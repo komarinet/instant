@@ -35,13 +35,14 @@ section{display:block}figure{height:min(48dvh,127vw);margin-bottom:10px}
 main{padding:10px}header{margin:2px 0 10px}strong{font-size:14px}
 article{padding:8px}aside{gap:9px}p{margin:0 2px}select{font-size:13px}.settings{padding:10px}
 }
+#pair.trio{grid-template-columns:repeat(3,minmax(0,1fr))}.trio article{padding:5px}.trio .row{flex-wrap:wrap;gap:3px}.trio select{padding:10px 1px;font-size:12px}.trio article button{padding:4px;font-size:11px}.trio b{font-size:11px}.trio article:nth-child(2){order:3}@media(min-width:801px){.trio .row{min-height:48px}}
 </style>
 <main>
 <header><strong>RE:CAUSES</strong>立ち絵比較<a href="../igari-preview/">猪狩の一覧 ↗</a></header>
 <section>
 <figure><canvas aria-label="立ち絵の比較"></canvas><output></output></figure>
 <aside>
-<nav><button id="adv" aria-pressed="true">ADV</button><button id="full" aria-pressed="false">全身</button><button id="swap">左右交代</button></nav>
+<nav><button id="adv" aria-pressed="true">ADV</button><button id="full" aria-pressed="false">全身</button><button id="three" aria-pressed="false">3人表示</button><button id="swap">左右交代</button></nav>
 <div id="pair"></div>
 <p id="info"></p>
 <div class="settings">
@@ -52,5 +53,5 @@ article{padding:8px}aside{gap:9px}p{margin:0 2px}select{font-size:13px}.settings
 <footer><a href="../heights.html">全員の身長比較 ↗</a><button id="share">比較リンクをコピー</button></footer>
 </aside></section></main>
 <script src="../js/adv.js?v=0452"></script>
-<script src="compare.js"></script>
+<script src="compare.js?v=3"></script>
 </html>

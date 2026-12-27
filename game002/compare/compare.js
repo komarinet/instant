@@ -3,19 +3,19 @@ const $=s=>document.querySelector(s);
 const names={new:'猪狩 俊基・新',kagami:'各務 栞',hiragi01:'柊 千華',igari02:'猪狩 俊基・現行',shiina:'椎名 護',eiji:'椎名 衛二',tadashige:'椎名 忠重',jingu:'神宮寺 恒成',nurse:'桧山 ひより',hir_sokolov:'ソコロフ',cap:'ジョン・サクラダ',monban:'門番',casinoboss:'カジノオーナー',godai:'G・O・D・A・I',yamata:'ヤマタノオロチ'};
 const faces='基本 微笑 爆笑 安堵 驚愕 苦悶 不安 激怒 混乱 発言 思案 驚き 焦り 蒼白 決意 不敵'.split(' ');
 const canvas=$('canvas'),ctx=canvas.getContext('2d'),params=new URLSearchParams(location.search);
-let full=params.get('mode')==='full',generation=0;
+let trio=params.has('center'),full=params.get('mode')==='full',generation=0;
 const pressed=(el,v)=>el.setAttribute('aria-pressed',String(v));
 const on=el=>el.getAttribute('aria-pressed')==='true';
 const num=i=>String(i).padStart(2,'0');
-const slots=['left','right'].map((side,i)=>{
+const slots=['left','right','center'].map((side,i)=>{
  const box=document.createElement('article');
- const label=i?'右':'左';
+ const label=['左','右','中'][i];
  box.innerHTML='<div class="row"><b></b><button aria-pressed="false">反転</button></div><select aria-label="'+label+'の人物"></select><select aria-label="'+label+'の表情"></select>';
  $('#pair').append(box);
  const [actor,face]=box.querySelectorAll('select'),flip=box.querySelector('button');
  for(const [id,name] of Object.entries(names))actor.add(new Option(name,id));
  function set(id,index,mirror){
-  actor.value=Object.hasOwn(names,id)?id:i?'kagami':'new';
+  actor.value=Object.hasOwn(names,id)?id:['new','kagami','hiragi01'][i];
   const {rows,cols}=advPortraitGrid(actor.value+'.webp');
   face.length=0;
   for(let j=0;j<rows*cols;j++)face.add(new Option(num(j)+' '+(['new','igari02'].includes(actor.value)?faces[j]:'表情'),j));
@@ -65,7 +65,7 @@ function paint(pair){
  }
  const offset=Math.min(w*.24,h*.4)*$('#gap').value/24;
  pair.forEach(({img,mirror,meta,sx,sy,sWidth,sHeight,cm},i)=>{
-  ctx.save();ctx.translate(w/2+(i?offset:-offset),baseline);if(mirror)ctx.scale(-1,1);
+  ctx.save();ctx.translate(w/2+[-offset,offset,0][i],baseline);if(mirror)ctx.scale(-1,1);
   if(meta){
    const scale=d*(meta.cm??165)/(meta.foot-meta.crown);
    ctx.drawImage(img,-meta.center*scale,floor*d-meta.foot*scale,img.width*scale,img.height*scale);
@@ -81,7 +81,12 @@ async function render(){
  const token=++generation;
  const url=new URLSearchParams({mode:full?'full':'adv'});
  pressed($('#adv'),!full);pressed($('#full'),full);
- const heights=slots.map(s=>{
+ pressed($('#three'),trio);
+ $('#three').textContent=trio?'2人に戻す':'3人表示';
+ $('#pair').classList.toggle('trio',trio);
+ slots[2].actor.closest('article').hidden=!trio;
+ const visible=slots.slice(0,trio?3:2);
+ const heights=visible.map(s=>{
   const [id,index,mirror]=s.read();
   const cm=id==='new'?178:advCast[id+'.webp'].cm;
   url.set(s.side,id);url.set(s.side+'Face',index);if(mirror)url.set(s.side+'Flip',1);
@@ -91,7 +96,7 @@ async function render(){
   return cm;
  });
  const diff=heights[0]-heights[1];
- $('#info').textContent=(heights.includes(null)?'オロチは縮尺外':diff?(diff>0?'左':'右')+'が '+Math.abs(diff)+' cm 高い':'同じ身長')+'　｜　'+(full?'既存の全身絵は固定ポーズ':'地上70 cm から表示');
+ $('#info').textContent=(heights.includes(null)?'オロチは縮尺外':trio?'最大身長差 '+(Math.max(...heights)-Math.min(...heights))+' cm':diff?(diff>0?'左':'右')+'が '+Math.abs(diff)+' cm 高い':'同じ身長')+'　｜　'+(full?'既存の全身絵は固定ポーズ':'地上70 cm から表示');
  for(const id of ['bg','zoom','gap'])url.set(id,$('#'+id).value);
  if(on($('#grid')))url.set('grid',1);
  history.replaceState(null,'','?'+url);
@@ -99,12 +104,13 @@ async function render(){
  $('figure').style.background=bg==='dark'?'#25293b':bg?'url(../img/'+bg+'.webp) center / cover':'';
  $('output').textContent='読み込み中…';
  try{
-  const pair=await Promise.all(slots.map(s=>frame(...s.read())));
+  const pair=await Promise.all(visible.map(s=>frame(...s.read())));
   if(token!==generation)return;
   active=pair;paint(pair);$('output').textContent='';
  }catch(e){if(token===generation){active=null;ctx.clearRect(0,0,canvas.width,canvas.height);$('output').textContent='画像の読み込みに失敗・タップで再試行'}}
 }
 $('output').onclick=render;
+$('#three').onclick=()=>{trio=!trio;render()};
 $('#swap').onclick=()=>{const [a,b]=slots.map(s=>s.read());slots[0].set(...b);slots[1].set(...a);render()};
 $('#adv').onclick=()=>{full=false;render()};
 $('#full').onclick=()=>{full=true;render()};
