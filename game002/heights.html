@@ -31,7 +31,7 @@ span{font-size:12px;color:#a2b8d4}
 <nav><b>比較する人物</b><button id="all">全員</button><button id="trio">猪狩・柊・各務</button></nav>
 <p>名前を押すと表示を切り替えられます。影や別形態は同じ人物にまとめています。</p>
 <div id="list"></div>
-<script src="js/adv.js?v=0451"></script>
+<script src="js/adv.js?v=0452"></script>
 <script>
 const actors = [
  ['igari02','猪狩 俊基'],['hiragi01','柊 千華'],['kagami','各務 栞'],
@@ -67,14 +67,21 @@ function paint(canvas,a){
     else c.fillRect(0,y(n),w,1);
  }
  if(!a)return;
- const img=a.img;
- if(!img.naturalWidth)return;
  const key=a.id+'.webp';
- const {cm,center,crown,foot}=advCast[key];
- const density=actual?advPixelsPerCm(500,h):1.56;
- const scale=density*((actual?cm:a.cm)??95)/(foot-crown);
- const floor=actual?h+(cm?advFloor*density:0):y(0);
- if(!actual&&cm){
+ if(actual){
+    if(!a.pose?.naturalWidth)return;
+    const f=advFrame(key,0,a.pose,advCustomPose.has(key)?a.pose:null);
+    const height=advPixelsPerCm(500,h)*f.cm,width=height*f.sWidth/f.sHeight;
+    c.drawImage(f.img,f.sx,f.sy,f.sWidth,f.sHeight,(w-width)/2,h-height,width,height);
+    return;
+ }
+ const img=a.img;
+ if(!img?.naturalWidth)return;
+ const {center,crown,foot}=advCast[key];
+ const density=1.56;
+ const scale=density*(a.cm??95)/(foot-crown);
+ const floor=y(0);
+ if(a.cm){
    c.fillStyle='#76efff';c.fillRect(0,y(a.cm),w,1);
  }
  c.imageSmoothingQuality='high';
@@ -116,7 +123,13 @@ function draw(){
         card.append(input);unit.textContent=' cm';
     }else unit.textContent=actual?'ADV':'縮尺外';
     card.append(unit);chart.append(card);resize.observe(canvas);
-    if(!a.img){
+    if(actual&&!a.pose){
+        a.pose=new Image();
+        a.pose.onload=()=>{if(a.canvas?.isConnected)paint(a.canvas,a)};
+        const key=a.id+'.webp';
+        a.pose.src='img/'+(advCustomPose.has(key)?'poses/':'')+key+'?v=3';
+    }
+    if(!actual&&!a.img){
         a.img=new Image();
         a.img.onload=()=>{if(a.canvas?.isConnected)paint(a.canvas,a)};
         a.img.src='img/portraits/'+a.id+'.webp?v=3';

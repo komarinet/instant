@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.51";
+const VER_ADV = "0.4.52";
 
 // Pixels measured on the transparent full-length portraits.
 const advCast = Object.freeze({
@@ -42,6 +42,24 @@ function advPortraitGrid(key) {
         return { cols: 4, rows: 3 };
     }
     return { cols: 4, rows: 4 };
+}
+
+// Frame zero normally uses the same artist's pose as the expression sheet.
+const advCustomPose = new Set(['eiji.webp', 'hir_sokolov.webp']);
+function advFrame(key, index, image, custom) {
+    const id = key.replace(/\.webp$/, '');
+    const base = advVariants[id] ?? id;
+    const visible = (advCast[base + '.webp']?.cm ?? 165) - advFloor;
+    if (!index && custom?.naturalWidth) {
+        return { img: custom, sx: 0, sy: 0, sWidth: custom.width, sHeight: custom.height,
+            cm: visible };
+    }
+    const { cols, rows } = advPortraitGrid(key);
+    const sx = Math.floor((index % cols) * image.width / cols) + 1;
+    const sy = Math.floor(Math.floor(index / cols) * image.height / rows) + 3;
+    const sWidth = Math.floor(image.width / cols) - 2;
+    const sHeight = Math.floor(image.height / rows) - (['igari02','kagami'].includes(id) ? 19 : 4);
+    return { img: image, sx, sy, sWidth, sHeight, cm: visible / (1 - (advCrown[base] ?? .08)) };
 }
 
 const advSpeakers = [
@@ -228,7 +246,7 @@ class ADVManager {
     }
 
     loadImages(images) {
-        const sources = images.flatMap(key => advCast[key] ? [key, 'portraits/' + key] : [key]);
+        const sources = images.flatMap(key => advCustomPose.has(key) ? [key, 'poses/' + key] : [key]);
         return Promise.all([...new Set(sources)].map(name => {
             if (!this.imageRequests.has(name)) {
                 const request = new Promise(resolve => {
@@ -526,34 +544,13 @@ class ADVManager {
         ctx.clip();
         charsToDraw.forEach(cData => {
             if (!cData.key) return;
-            const full = !cData.spIndex && this.assets['portraits/' + cData.key];
-            const charImg = full || this.assets[cData.key];
-            if (charImg && charImg.naturalWidth > 0) {
-                const id = cData.key.replace(/\.webp$/, '');
-                const base = advVariants[id] ?? id;
-                const model = advCast[base + '.webp'];
-                const visible = (model?.cm ?? 165) - advFloor;
-                let sx = 0, sy = 0, sWidth = charImg.width, sHeight = charImg.height;
-                let center = sWidth / 2, scale;
-                if (full) {
-                    const pxPerCm = (model.foot - model.crown) / (model.cm ?? visible);
-                    sHeight = model.foot - (model.cm ? advFloor * pxPerCm : 0);
-                    center = model.center;
-                    scale = density / pxPerCm;
-                } else {
-                    const { cols, rows } = advPortraitGrid(cData.key);
-                    const index = cData.spIndex || 0;
-                    sx = Math.floor((index % cols) * charImg.width / cols) + 1;
-                    sy = Math.floor(Math.floor(index / cols) * charImg.height / rows) + 3;
-                    sWidth = Math.floor(charImg.width / cols) - 2;
-                    sHeight = Math.floor(charImg.height / rows) - (['igari02','kagami'].includes(id) ? 19 : 4);
-                    center = sWidth / 2;
-                    scale = density * visible / (sHeight * (1 - (advCrown[base] ?? .08)));
-                }
-                const drawHeight = sHeight * scale;
-                const drawWidth = sWidth * scale;
-                const drawX = gameX + anchors[column[cData.position]] * gameWidth
-                    - (cData.flip ? sWidth - center : center) * scale;
+            const sheet = this.assets[cData.key];
+            if (sheet?.naturalWidth) {
+                const { img: charImg, sx, sy, sWidth, sHeight, cm } = advFrame(
+                    cData.key, cData.spIndex || 0, sheet, this.assets['poses/' + cData.key]);
+                const drawHeight = density * cm;
+                const drawWidth = sWidth * drawHeight / sHeight;
+                const drawX = gameX + anchors[column[cData.position]] * gameWidth - drawWidth / 2;
 
                 let exitX = 0;
                 let stripesGone = 0;

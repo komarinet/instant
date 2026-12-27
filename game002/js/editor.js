@@ -243,12 +243,10 @@ async function showExpressions(slot, key, index) {
         const scale = Math.min(96 / cropW, 80 / cropH);
         const x = Math.floor((frame % cols) * image.width / cols) + 1 + (cellW - cropW) / 2;
         const y = Math.floor(Math.floor(frame / cols) * image.height / rows) + 3;
-        const full = frame === 0 && thumbnails.assets['portraits/' + key];
-        if (full) {
-            const { center, crown, foot } = advCast[key];
-            const size = (foot - crown) * .28;
-            thumb.getContext('2d').drawImage(full, center - size * .6, Math.max(0, crown - size * .14),
-                size * 1.2, size, 0, 0, 96, 80);
+        const pose = frame === 0 && thumbnails.assets['poses/' + key];
+        if (pose) {
+            const height = pose.width * 80 / 96;
+            thumb.getContext('2d').drawImage(pose, 0, 0, pose.width, height, 0, 0, 96, 80);
         } else thumb.getContext('2d').drawImage(image, x, y, cropW, cropH,
             (96 - cropW * scale) / 2, (80 - cropH * scale) / 2, cropW * scale, cropH * scale);
         if (flip.checked) thumb.style.transform = 'scaleX(-1)';
