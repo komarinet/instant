@@ -37,6 +37,35 @@ function load(src){
  }
  return cache.get(src);
 }
+// Preview-only proportions. The same fixed landmarks apply to every expression.
+let head=[10,15].includes(Number(params.get('head')))?Number(params.get('head')):0;
+const controls=document.querySelectorAll('#heads button');
+for(const button of controls)button.onclick=()=>{head=+button.dataset.size;render()};
+const variants=new WeakMap();
+function proportion(img,meta,amount){
+ if(!amount)return img;
+ const previous=variants.get(img);
+ if(previous?.amount===amount)return previous.canvas;
+ const canvas=document.createElement('canvas');
+ canvas.width=img.width;canvas.height=img.height;
+ const c=canvas.getContext('2d');
+ const {center,crown}=meta,chin=251,waist=830;
+ const factor=1+amount/100;
+ const drop=(chin-crown)*(factor-1);
+ const join=chin+drop;
+ // Keep the face isotropic. Ease width into collar, distribute vertical
+ // displacement over the torso. Trouser legs and feet keep original pixels.
+ for(let y=0;y<waist;y++){
+  const v=y+.5;
+  const src=v<join?crown+(v-crown)/factor:v-drop*(waist-v)/(waist-join);
+  const t=Math.max(0,Math.min(1,(src-224)/80));
+  const xScale=1+(factor-1)*(1-t*t*(3-2*t));
+  c.drawImage(img,0,Math.max(0,src-.5),img.width,1,center*(1-xScale),y,img.width*xScale,1);
+ }
+ c.drawImage(img,0,waist,img.width,img.height-waist,0,waist,img.width,img.height-waist);
+ variants.set(img,{amount,canvas});
+ return canvas;
+}
 async function frame(id,index,mirror){
  const fresh=id==='new',key=id+'.webp';
  const meta=fresh?{center:437,crown:10,foot:1765,cm:178}:advCast[key];
@@ -45,13 +74,14 @@ async function frame(id,index,mirror){
  const whole=full||fresh;
  const img=await load(path);
  if(!whole)return {...advFrame(key,index,img,custom?img:null),mirror};
- return {img,mirror,meta};
+ return {img:fresh?proportion(img,meta,head):img,mirror,meta};
 }
 function paint(pair){
  const w=canvas.clientWidth,h=canvas.clientHeight;
  const ratio=Math.min(3,devicePixelRatio);
  canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
  ctx.setTransform(ratio,0,0,ratio,0,0);
+ ctx.imageSmoothingQuality="high";
  const floor=full?0:advFloor,baseline=full?h*.96:h;
  const d=(full?Math.min(h/230,w/145):advPixelsPerCm(w,h))*$('#zoom').value/100;
  const y=cm=>baseline-(cm-floor)*d;
@@ -86,6 +116,9 @@ async function render(){
  $('#pair').classList.toggle('trio',trio);
  slots[2].actor.closest('article').hidden=!trio;
  const visible=slots.slice(0,trio?3:2);
+ $("#heads").style.display=visible.some(s=>s.actor.value==="new")?"flex":"none";
+ controls.forEach(b=>pressed(b,+b.dataset.size===head));
+ if(head)url.set("head",head);
  const heights=visible.map(s=>{
   const [id,index,mirror]=s.read();
   const cm=id==='new'?178:advCast[id+'.webp'].cm;
