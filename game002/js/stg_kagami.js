@@ -2,11 +2,12 @@ const VER_STG_KAGAMI = "0.4.0"; // バージョン更新（椎名選択時のみ
  
 window.StageConfigs = window.StageConfigs || {};
 window.StageConfigs['kagami'] = {
-    init: function(stg, canvas) { stg.bossSpawned = false; },
+    init: function(stg, canvas) { stg.bossSpawned = false; if (stg.player.id === "igari") window.TokyoStage?.load(); },
     updateBackground: function(stg, sW, sH) {},
     drawBackground: function(stg, ctx, sW, sH) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.4)'; ctx.fillRect(0, 0, sW, sH);
+        ctx.fillStyle = stg.player.id === 'igari' ? 'rgba(24, 53, 85, 0.10)' : 'rgba(0, 0, 0, 0.4)'; ctx.fillRect(0, 0, sW, sH);
     },
+    drawEnemy(e, ctx) { return window.getBattleStage?.()?.player.id === "igari" && window.TokyoStage?.drawEnemy(e, ctx); },
     getEnemyData: function(type) {
         if (type === 'typea') return { imgSrc: 'typea.webp', size: 16, hp: 2, maxHp: 2 };
         if (type === 'typeb') return { imgSrc: 'typeb.webp', size: 20, hp: 4, maxHp: 4 };

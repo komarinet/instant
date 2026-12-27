@@ -41,6 +41,7 @@ function setAuto(enabled) {
 autoButton.addEventListener('click', () => setAuto(!advManager.autoPlay)); 
 
 let stgManager = null;
+window.getBattleStage = () => stgManager;
 let bgManager3D = null;
 let dpr = window.devicePixelRatio || 1;
 let gameLoopId;

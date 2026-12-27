@@ -313,6 +313,11 @@ class BGManager3D {
             }
         }
 
+        if (this.stageKey === "kagami" && window.TokyoStage?.drawCity(this.renderer, window.getBattleStage?.())) {
+            requestAnimationFrame(ts => this.loop(ts));
+            return;
+        }
+
         if (this.stageKey === 'hiragi_city' && this.hiragiCity) {
             const width = this.canvas.clientWidth || window.innerWidth;
             const height = this.canvas.clientHeight || window.innerHeight;
