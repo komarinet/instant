@@ -380,6 +380,10 @@ async function preview(mode = 'still') {
         cut.bg, cut.maskBg, cut.character, cut.character2, cut.character3, cut.item,
         cut.flyby && 'hiragi_jiki.webp', cut.missileTurn && 'hir_enemy_missile.webp'
     ]).filter(name => name && name !== 'red');
+    const layouts = advDialogueLayouts(edits, playlist.routeId);
+    for (const actors of layouts.slice(selected, selected + relevant.length)) {
+        for (const actor of actors) if (actor.listening) assets.push(actor.key);
+    }
     await display.loadImages(assets);
     if (token !== requestId) return;
     const startIndex = selected;
@@ -391,6 +395,7 @@ async function preview(mode = 'still') {
     display.start(rendered, () => {
         if (token === requestId && playing) selectCut(mode === 'single' ? startIndex : edits.length - 1);
     }, selected);
+    display.dialogueLayouts = layouts;
     if (!play) {
         drawPreview(true);
         return;

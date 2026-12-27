@@ -1,47 +1,14 @@
-const VER_ADV = "0.4.48";
-
-// Sharpen each Igari expression once, preserving alpha and avoiding transparent edges.
-const igariFrames = new WeakMap();
-function igariFrame(image, index, x, y, w, h) {
-    if (!igariFrames.has(image)) igariFrames.set(image, new Map());
-    const frames = igariFrames.get(image);
-    if (frames.has(index)) return frames.get(index);
-    const cell = document.createElement('canvas');
-    cell.width = w;
-    cell.height = h;
-    const ctx = cell.getContext('2d');
-    ctx.drawImage(image, x, y, w, h, 0, 0, w, h);
-    let pixels;
-    try { pixels = ctx.getImageData(0, 0, w, h); }
-    catch { frames.set(index, cell); return cell; }
-    const out = pixels.data;
-    const src = out.slice();
-    const stride = w * 8;
-    for (let row = 2; row < h - 2; row++) {
-        for (let col = 2; col < w - 2; col++) {
-            const i = 4 * (row * w + col);
-            if (Math.min(src[i+3], src[i-5], src[i+11], src[i-stride+3], src[i+stride+3]) < 240) continue;
-            for (let k = i; k < i + 3; k++) {
-                const avg = (src[k-8] + src[k+8] + src[k-stride] + src[k+stride]) / 4;
-                const detail = Math.max(-34, Math.min(24, (src[k] - avg) * 1.2));
-                out[k] = (src[k] - 128) * 1.08 + 128 + detail;
-            }
-        }
-    }
-    ctx.putImageData(pixels, 0, 0);
-    frames.set(index, cell);
-    return cell;
-}
+const VER_ADV = "0.4.49";
 
 // Global per-atlas calibration relative to Igari. Neutral sprites compared at
 // equal cell widths, excluding hats/hair ornaments; non-human forms are visual estimates.
 // Keep alternate forms paired, and do not change scale from cut to cut or by actor count.
 const advPortraitScales = Object.freeze({
     'hiragi01.webp': 0.82,
-    'igari02.webp': 1.00,
+    'igari02.webp': 0.91,
     'igari01.webp': 1.00,
-    'kagami.webp': 0.90,
-    'kagekagami.webp': 0.90,
+    'kagami.webp': 0.82,
+    'kagekagami.webp': 0.82,
     'shiina.webp': 1.02,
     'urashiina.webp': 1.02,
     'jingu.webp': 1.10,
@@ -60,6 +27,10 @@ const advPortraitScales = Object.freeze({
     'godaimo.webp': 1.10,
     'yamata.webp': 1.10,
 });
+
+const advEyeLine = {
+    'igari02.webp': .18, 'hiragi01.webp': .26, 'kagami.webp': .23, 'kagekagami.webp': .23
+};
 
 function advPortraitGrid(key) {
     if (key === 'hir_sokolov.webp') return { cols: 2, rows: 1 };
@@ -193,6 +164,51 @@ function advPortraitActors(cut, route) {
     return charsToDraw;
 }
 
+// Resolve once per sequence so skipping, replaying and jumping to a cut agree.
+function advDialogueLayouts(cuts, route) {
+    const layouts = cuts.map(cut => advPortraitActors(cut, route));
+    const dialogue = cut => cut?.character && cut.speaker && cut.text?.trim() &&
+        !cut.maskBg && !cut.item && !advPortraitExitFrames(cut) && cut.effect !== 'slideOutLeft';
+    const identity = cut => advSpeakerStyle(cut.speaker).name;
+    const opposite = side => side === 'right' ? 'left' : 'right';
+    for (let i = 0; i < cuts.length; i++) {
+        const cut = cuts[i];
+        const actors = layouts[i];
+        if (actors.length !== 1 || cut.characterPosition === 'center') continue;
+        const actor = actors[0];
+        const previous = cuts[i-1];
+        const sameScene = previous && previous.bg === cut.bg && dialogue(previous);
+        const prior = sameScene ? layouts[i-1] : [];
+        const self = prior.find(a => a.key === actor.key);
+        const exit = actor.exit || cut.effect === 'slideOutLeft';
+        if (!dialogue(cut) && !(exit && self)) continue;
+
+        // Keep the listener's most recent expression. Never carry an exit across cuts.
+        const others = prior.filter(a => a.key !== actor.key && a.position !== 'center');
+        let listener = others.find(a => !a.listening) ?? others[0];
+        if (listener && !self && identity(previous) === identity(cut)) listener = null;
+        if (!listener && !exit) {
+            // At the beginning of a conversation, use a neutral listening pose
+            // instead of revealing a later reaction before its line.
+            for (let j = i+1; j < cuts.length; j++) {
+                const next = cuts[j];
+                if (next.bg !== cut.bg || !dialogue(next) || next.effect === 'fadeIn' ||
+                    next.characterPosition === 'center') break;
+                if (next.character === actor.key) continue;
+                if (identity(next) !== identity(cut)) listener = {...layouts[j][0], spIndex:0};
+                break;
+            }
+        }
+        if (!listener) continue;
+        if (!cut.characterPosition) {
+            if (self && self.position !== 'center') actor.position = self.position;
+            else if (prior.includes(listener)) actor.position = opposite(listener.position);
+        }
+        actors.unshift({...listener, position:opposite(actor.position), listening:true});
+    }
+    return layouts;
+}
+
 class ADVManager {
     constructor({ routeId, audio = true } = {}) {
         this.routeId = routeId;
@@ -224,7 +240,7 @@ class ADVManager {
                         console.warn(`[ADVManager] 画像読み込み失敗: img/${name}`);
                         resolve();
                     };
-                    const version = ['hir_sokolov.webp', 'hir_sokolov_shadow.webp', 'hiragi01.webp', 'hir_flight.webp', 'hiragi_jiki.webp', 'hir_fortress_boss.webp'].includes(name)
+                    const version = name === 'igari02.webp' ? '?v=3' : ['hir_sokolov.webp', 'hir_sokolov_shadow.webp', 'hiragi01.webp', 'hir_flight.webp', 'hiragi_jiki.webp', 'hir_fortress_boss.webp'].includes(name)
                         ? '?v=2' : '';
                     image.src = `img/${name}${version}`;
                 });
@@ -240,6 +256,7 @@ class ADVManager {
             return;
         }
         this.currentScenario = scenarioData;
+        this.dialogueLayouts = advDialogueLayouts(scenarioData, this.routeId ?? window.selectedCharId);
         this.isActive = true;
         this.onComplete = onCompleteCallback;
         this.showCut(startIndex);
@@ -355,22 +372,20 @@ class ADVManager {
         const cssWidth = canvas.width / dpr; 
         const cssHeight = canvas.height / dpr; 
        
-        let gameHeight = cssHeight * 0.7; 
-        let gameWidth = cssWidth * 0.95;
-        if (gameWidth > cssWidth * 0.95) gameWidth = cssWidth * 0.95;
-       
+        const gameY = 54;
+        const gameHeight = Math.max(126, cssHeight - gameY - 40);
+        const gameWidth = Math.min(cssWidth * .96, 1120, gameHeight * 2.1);
         const gameX = (cssWidth - gameWidth) / 2;
-        const gameY = (cssHeight - gameHeight) / 2;
-
-        const padding = 15;
+        const padding = Math.min(30, Math.round(gameWidth * .045));
         const dialogueWidth = gameWidth;
         const dialogueX = gameX;
        
         const safeText = currentMsg.text || '';
-        ctx.font = '16px "Segoe UI", sans-serif';
+        ctx.font = gameWidth > 650 ? '19px sans-serif' : '16px sans-serif';
         // Reserve the speaker row even for narration and empty cuts.
-        const rows = Math.max(1, Math.min(4, Math.floor((gameHeight * 0.4 - 56) / 24)));
-        const dialogueHeight = 56 + rows * 24;
+        const rows = Math.max(1, Math.min(4, Math.floor((gameHeight * 0.34 - 56) / 24)));
+        const lineHeight = gameWidth > 650 ? 29 : 25;
+        const dialogueHeight = 56 + rows * lineHeight;
         const wrapWidth = dialogueWidth - padding * 2;
         if (!this.layout || this.layout.width !== wrapWidth || this.layout.text !== safeText || this.layout.rows !== rows) {
             const lines = this.dialogueLines(safeText, wrapWidth, ctx);
@@ -498,11 +513,12 @@ class ADVManager {
         }
         ctx.globalAlpha = charAlpha; 
 
-        const charsToDraw = advPortraitActors(currentMsg, this.routeId ?? window.selectedCharId);
+        const charsToDraw = this.dialogueLayouts?.[this.index] ?? advPortraitActors(currentMsg, this.routeId ?? window.selectedCharId);
         const column = { left: 0, center: 1, right: 2 };
         // Portraits may overlap like a visual novel; keep stable, evenly spaced anchors.
-        const portraitWidth = Math.min(gameWidth * 0.63, visualAreaHeight * 0.61);
-        const anchors = [0.25, 0.50, 0.75];
+        const portraitWidth = Math.min(gameWidth * .63, visualAreaHeight * .61);
+        const offset = Math.min(gameWidth * .24, visualAreaHeight * .4);
+        const anchors = [.5 - offset/gameWidth, .50, .5 + offset/gameWidth];
         ctx.save();
         ctx.beginPath();
         ctx.rect(gameX, gameY, gameWidth, visualAreaHeight);
@@ -514,7 +530,7 @@ class ADVManager {
                 const { cols, rows } = advPortraitGrid(cData.key);
                 const index = cData.spIndex || 0;
                
-                const bleedX = 1, bleedTop = 3, bleedBottom = 1;
+                const bleedX = 1, bleedTop = 3, bleedBottom = cData.key === 'igari02.webp' ? 16 : 1;
                 const sx = Math.floor((index % cols) * (charImg.width / cols)) + bleedX;
                 const sy = Math.floor(Math.floor(index / cols) * (charImg.height / rows)) + bleedTop;
                 const sWidth = Math.floor(charImg.width / cols) - bleedX * 2;
@@ -522,7 +538,7 @@ class ADVManager {
 
                 const charScale = advPortraitScales[cData.key] ?? 1.0;
                 const baseScale = Math.min(portraitWidth * charScale / sWidth, visualAreaHeight * 0.98 / sHeight);
-                const scale = baseScale * (this.portraitZoom ?? 1);
+                const scale = baseScale * (this.portraitZoom ?? 1.3);
                 const drawHeight = sHeight * scale;
                 const drawWidth = sWidth * scale;
                 const drawX = gameX + anchors[column[cData.position]] * gameWidth - drawWidth / 2;
@@ -539,22 +555,27 @@ class ADVManager {
                         exitX = (destination - drawX) * t;
                     }
                 }
-                const x = drawX + shakeX + slideX + exitX;
-                const y = gameY + Math.max(0, visualAreaHeight - drawHeight) + shakeY;
+                const x = drawX + shakeX + (cData.listening ? 0 : slideX) + exitX;
+                // Align eye lines where the frame allows it, keeping the bottom crop hidden.
+                const eye = advEyeLine[cData.key] ?? .23;
+                const desiredTop = visualAreaHeight * .30 - drawHeight * eye;
+                const y = gameY + Math.max(0, visualAreaHeight - drawHeight + 1, desiredTop) + shakeY;
                 ctx.save();
-                const igari = cData.key === 'igari02.webp';
-                const source = igari ? igariFrame(charImg, index, sx, sy, sWidth, sHeight) : charImg;
-                ctx.imageSmoothingEnabled = igari;
-                if (igari) ctx.imageSmoothingQuality = 'high';
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
+                if (cData.listening && this.index > 0 && this.currentScenario[this.index-1].bg === currentMsg.bg &&
+                    this.dialogueLayouts[this.index-1].some(a => a.key === cData.key && !a.exit)) {
+                    ctx.globalAlpha = 1;
+                }
                 if (stripesGone) advClipStripes(ctx, x, y, drawWidth, drawHeight,
                     this.stripeOrders[cData.suffix], stripesGone);
                 // Flip the selected sprite cell about its own centre without moving its slot.
                 if (cData.flip) {
                     ctx.translate(x + drawWidth, y);
                     ctx.scale(-1, 1);
-                    ctx.drawImage(source, igari ? 0 : sx, igari ? 0 : sy, sWidth, sHeight, 0, 0, drawWidth, drawHeight);
+                    ctx.drawImage(charImg, sx, sy, sWidth, sHeight, 0, 0, drawWidth, drawHeight);
                 } else {
-                    ctx.drawImage(source, igari ? 0 : sx, igari ? 0 : sy, sWidth, sHeight, x, y, drawWidth, drawHeight);
+                    ctx.drawImage(charImg, sx, sy, sWidth, sHeight, x, y, drawWidth, drawHeight);
                 }
                 ctx.restore();
             }
@@ -563,30 +584,32 @@ class ADVManager {
         ctx.globalAlpha = 1.0; 
 
         {
-            ctx.fillStyle = 'rgba(10, 10, 25, 0.7)'; 
-            ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = 4;
-            ctx.lineJoin = "round";
-           
-            ctx.beginPath();
-            if(ctx.roundRect) ctx.roundRect(dialogueX, dialogueY, dialogueWidth, dialogueHeight, 15);
-            else ctx.rect(dialogueX, dialogueY, dialogueWidth, dialogueHeight);
-            ctx.fill(); ctx.stroke();
+            const panel = ctx.createLinearGradient(0, dialogueY, 0, dialogueY + dialogueHeight);
+            panel.addColorStop(0, '#122038');
+            panel.addColorStop(1, '#080f1e');
+            ctx.fillStyle = panel;
+            ctx.fillRect(dialogueX, dialogueY, dialogueWidth, dialogueHeight);
+            const accent = advSpeakerStyle(currentMsg.speaker || '').color;
+            ctx.fillStyle = '#435977';
+            ctx.fillRect(dialogueX, dialogueY, dialogueWidth, 1);
+            ctx.fillStyle = accent;
+            ctx.fillRect(dialogueX, dialogueY, Math.min(140, dialogueWidth * .32), 3);
 
             if (currentMsg.speaker && !isWaiting) {
                 const { name: speakerName, ruby: speakerRuby, color: nameColor } = advSpeakerStyle(currentMsg.speaker);
 
                 ctx.fillStyle = nameColor;
+                ctx.fillStyle = 'color-mix(in srgb, ' + nameColor + ' 66%, white)';
                 if (speakerRuby !== "") {
                     ctx.font = '10px "Segoe UI", sans-serif';
-                    ctx.fillText(speakerRuby, dialogueX + padding, dialogueY + 12);
+                    ctx.fillText(speakerRuby, dialogueX + padding, dialogueY + 16);
                 }
                 ctx.font = 'bold 18px "Segoe UI", sans-serif';
-                ctx.fillText(speakerName, dialogueX + padding, dialogueY + 30);
+                ctx.fillText(speakerName, dialogueX + padding, dialogueY + 36);
             }
 
             ctx.fillStyle = '#fff';
-            ctx.font = '16px "Segoe UI", sans-serif';
+            ctx.font = gameWidth > 650 ? '19px sans-serif' : '16px sans-serif';
            
             if (!isWaiting) {
                 if (!still) this.pageFrames++;
@@ -594,7 +617,7 @@ class ADVManager {
                 ctx.beginPath();
                 ctx.rect(dialogueX + 5, dialogueY + 40, dialogueWidth - 10, Math.max(1, dialogueHeight - 41));
                 ctx.clip();
-                pageLines.forEach((line, i) => ctx.fillText(line, dialogueX + padding, dialogueY + 60 + i * 24));
+                pageLines.forEach((line, i) => ctx.fillText(line, dialogueX + padding, dialogueY + 60 + i * lineHeight));
                 ctx.restore();
 
                 if (this.pageCount > 1) {
@@ -736,52 +759,19 @@ class ADVManager {
 
     drawCyberMargin(ctx, cssWidth, cssHeight, gameX, gameY, gameWidth, gameHeight, placeText, timeText, visualAreaHeight, dialogueHeight, isTransparent) {
         if (!isTransparent) {
-            ctx.fillStyle = '#0a0a0f'; ctx.fillRect(0, 0, cssWidth, cssHeight);
-           
-            ctx.strokeStyle = 'rgba(0, 243, 255, 0.15)'; ctx.lineWidth = 1; ctx.beginPath();
-            for (let i = 0; i < cssWidth; i += 40) { ctx.moveTo(i, 0); ctx.lineTo(i, cssHeight); }
-            for (let j = 0; j < cssHeight; j += 40) { ctx.moveTo(0, j); ctx.lineTo(cssWidth, j); }
-            ctx.stroke();
-
-            ctx.fillStyle = 'rgba(0, 243, 255, 0.1)'; ctx.font = '8px "Courier New"';
-            for (let i = 0; i < cssWidth; i += 100) {
-                for (let j = 0; j < cssHeight; j += 15) {
-                    if (Math.random() > 0.3) {
-                        const randomHex = Math.floor(Math.random() * 0xffff).toString(16).toUpperCase();
-                        ctx.fillText(`${i.toString(16)}:${j.toString(16)} [${randomHex}]`, i, j);
-                    }
-                }
-            }
-
-            if (visualAreaHeight) {
-                const borderY = gameY + visualAreaHeight;
-                ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(gameX, borderY);
-                ctx.lineTo(gameX + gameWidth, borderY);
-                ctx.stroke();
-            }
+            ctx.fillStyle = '#070d17';
+            ctx.fillRect(0, 0, cssWidth, cssHeight);
         }
-
-        ctx.strokeStyle = '#00ffff'; ctx.lineWidth = 2;
+        ctx.save();
+        ctx.strokeStyle = '#344968';
+        ctx.lineWidth = 1;
         ctx.strokeRect(gameX, gameY, gameWidth, gameHeight);
-        ctx.shadowColor = 'rgba(0, 243, 255, 0.8)'; ctx.shadowBlur = 10;
-        ctx.strokeRect(gameX, gameY, gameWidth, gameHeight); ctx.shadowBlur = 0; 
-       
-        ctx.fillStyle = 'rgba(0, 243, 255, 0.3)'; ctx.font = '10px "Courier New"'; ctx.textAlign = 'left';
-        ctx.fillText(`C:AUSES-REPORT:_${(new Date().toISOString())}`, 10, cssHeight - 10);
-       
-        if (placeText || timeText) {
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
-            ctx.fillRect(gameX + gameWidth - 140, gameY + visualAreaHeight - dialogueHeight - 10, 140, 50); 
-            ctx.fillStyle = '#ff3366'; ctx.font = 'bold 12px "Courier New"'; ctx.textAlign = 'right';
-            const infoX = gameX + gameWidth - 10;
-            const infoPaddingY = gameY + visualAreaHeight - dialogueHeight - 10; 
-            if (placeText) ctx.fillText(`Loc: ${placeText}`, infoX, infoPaddingY + 20); 
-            if (timeText) ctx.fillText(`Time: ${timeText}`, infoX, infoPaddingY + 35); 
-            ctx.textAlign = 'left'; 
-        }
+        ctx.fillStyle = '#9cb6d2';
+        ctx.font = '12px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText([placeText,timeText].filter(Boolean).join('   /   '),
+            gameX + 5, gameY + gameHeight + 24, Math.max(1,gameWidth - 90));
+        ctx.restore();
     }
 
     scheduleNext() {
