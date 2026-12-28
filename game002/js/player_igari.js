@@ -1,4 +1,4 @@
-const VER_PLAYER_IGARI = "0.2.6"; // バージョン更新（通常時のレーザー色を赤色に修正）
+const VER_PLAYER_IGARI = "0.2.7";
  
 window.PlayerControllers = window.PlayerControllers || {};
  
@@ -47,7 +47,22 @@ window.PlayerControllers['igari'] = {
         if (img && img.naturalHeight > 0) {
             const drawWidth = 60;
             const drawHeight = drawWidth * (img.naturalHeight / img.naturalWidth);
-            ctx.drawImage(img, player.x - drawWidth / 2, player.y - drawHeight / 2, drawWidth, drawHeight);
+            // Bank around the collision marker, independently of the input device.
+            const now = performance.now();
+            const flight = player.igariFlight ??= { x: player.x, time: now, bank: 0 };
+            const elapsed = now - flight.time;
+            const speed = elapsed > 0 && elapsed < 120 ? (player.x - flight.x) / elapsed : 0;
+            const target = Math.max(-0.28, Math.min(0.28, speed * 0.78));
+            flight.bank += (target - flight.bank) * (1 - Math.exp(-elapsed / 68));
+            if (!target && Math.abs(flight.bank) < 0.001) flight.bank = 0;
+            flight.x = player.x;
+            flight.time = now;
+            ctx.save();
+            ctx.translate(player.x, player.y);
+            ctx.rotate(flight.bank);
+            ctx.scale(1 - 0.28 * Math.abs(flight.bank), 1);
+            ctx.drawImage(img, -drawWidth / 2, -drawHeight / 2, drawWidth, drawHeight);
+            ctx.restore();
             ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
             ctx.beginPath(); ctx.arc(player.x, player.y, 4, 0, Math.PI*2); ctx.fill();
         } else {
