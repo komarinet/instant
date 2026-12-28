@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.53";
+const VER_ADV = "0.4.54";
 
 // Pixels measured on the transparent full-length portraits.
 const advCast = Object.freeze({
@@ -57,7 +57,7 @@ function advPortraitGrid(key) {
 
 // Frame zero normally uses the same artist's pose as the expression sheet.
 // Sokolov's revised 00 and unchanged 01 share one sprite sheet.
-const advCustomPose = new Set(['eiji.webp']);
+const advCustomPose = new Set();
 function advFrame(key, index, image, custom) {
     const id = key.replace(/\.webp$/, '');
     const base = advVariants[id] ?? id;
