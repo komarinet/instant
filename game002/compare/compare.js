@@ -1,16 +1,17 @@
 'use strict';
 const $=s=>document.querySelector(s);
-const names={igari02:'猪狩 俊基・現行',kagami:'各務 栞',hiragi01:'柊 千華',shiina:'椎名 護',urashiina:'椎名 護・裏',eiji:'椎名 衛二',uraeiji:'椎名 衛二・裏',tadashige:'椎名 忠重',jingu:'神宮寺 恒成',kagejingu:'神宮寺 恒成・影',nurse:'桧山 ひより',hir_sokolov:'ソコロフ',hir_sokolov_shadow:'ソコロフ・影',cap:'ジョン・サクラダ',cap01:'ジョン・サクラダ・別形態',monban:'門番',casinoboss:'カジノオーナー',kagekagami:'各務 栞・影',godai:'G・O・D・A・I',godaimo:'G・O・D・A・I・別形態',yamata:'ヤマタノオロチ',new:'猪狩 俊基・新'};
-const referenceId='igari02';
+const names={igari02:'猪狩 俊基・現行',kagami:'各務 栞',hiragi01:'柊 千華',shiina:'椎名 護',urashiina:'椎名 護・裏',eiji:'椎名 衛二',uraeiji:'椎名 衛二・裏',tadashige:'椎名 忠重',jingu:'神宮寺 恒成',kagejingu:'神宮寺 恒成・影',nurse:'桧山 ひより',hir_sokolov:'ソコロフ',hir_sokolov_shadow:'ソコロフ・影',cap:'ジョン・サクラダ',cap01:'ジョン・サクラダ・別形態',monban:'門番',casinoboss:'カジノオーナー',kagekagami:'各務 栞・影',godai:'G・O・D・A・I',godaimo:'G・O・D・A・I・別形態',yamata:'ヤマタノオロチ' };
+const referenceId='shiina';
 const baseId=id=>advVariants[id]??id;
-const castMeta=id=>id==='new'?{center:437,crown:10,foot:1765,cm:178}:advCast[baseId(id)+'.webp'];
+const castMeta=id=>advCast[baseId(id)+'.webp'];
 const faces='基本 微笑 爆笑 安堵 驚愕 苦悶 不安 激怒 混乱 発言 思案 驚き 焦り 蒼白 決意 不敵'.split(' ');
 const canvas=$('canvas'),ctx=canvas.getContext('2d'),params=new URLSearchParams(location.search);
 let trio=params.has('center'),full=params.get('mode')==='full',generation=0;
 const pressed=(el,v)=>el.setAttribute('aria-pressed',String(v));
 const on=el=>el.getAttribute('aria-pressed')==='true';
 const num=i=>String(i).padStart(2,'0');
-const scaleStorage='recauses.compare.scales.v1';
+const scaleStorage='recauses.compare.scales.v2';
+const defaultScale=id=>advPortraitPercent(id);
 const scales=Object.create(null);
 const validScale=value=>Number.isFinite(Number(value))?Math.min(180,Math.max(50,Math.round(Number(value)))):100;
 function loadScales(values){
@@ -22,14 +23,14 @@ try{
    loadScales(Object.fromEntries(raw.map(entry=>entry.split(':'))));
  }else loadScales(JSON.parse(localStorage.getItem(scaleStorage)||'{}'));
 }catch{}
-const scaleFor=id=>id===referenceId?100:scales[id]??100;
+const scaleFor=id=>id===referenceId?100:scales[id]??defaultScale(id);
 function saveScales(){
  try{localStorage.setItem(scaleStorage,JSON.stringify(scales))}catch{}
 }
 function setScale(id,value){
  if(id===referenceId)return;
  const next=validScale(value);
- if(next===100)delete scales[id];else scales[id]=next;
+ if(next===defaultScale(id))delete scales[id];else scales[id]=next;
  saveScales();
  slots.forEach(s=>s.syncScale());
  render();
@@ -40,7 +41,7 @@ function scaleSummary(){
 const slots=['left','right','center'].map((side,i)=>{
  const box=document.createElement('article');
  const label=['左','右','中'][i];
- box.innerHTML='<div class="row"><b></b><button aria-pressed="false">反転</button></div><select aria-label="'+label+'の人物"></select><select aria-label="'+label+'の表情"></select><div class="actor-scale"><div class="scale-heading"><label>倍率</label><strong class="scale-value" aria-live="polite">100%</strong></div><input type="range" min="50" max="180" step="1" value="100" aria-label="'+label+'の人物の倍率"><button type="button" class="scale-reset">100%に戻す</button></div>';
+ box.innerHTML='<div class="row"><b></b><button aria-pressed="false">反転</button></div><select aria-label="'+label+'の人物"></select><select aria-label="'+label+'の表情"></select><div class="actor-scale"><div class="scale-heading"><label>倍率</label><strong class="scale-value" aria-live="polite">100%</strong></div><input type="range" min="50" max="180" step="1" value="100" aria-label="'+label+'の人物の倍率"><button type="button" class="scale-reset">確定倍率に戻す</button></div>';
  $('#pair').append(box);
  const [actor,face]=box.querySelectorAll('select'),flip=box.querySelector('button');
  const bar=box.querySelector('input'),value=box.querySelector('.scale-value'),reset=box.querySelector('.scale-reset');
@@ -53,10 +54,10 @@ const slots=['left','right','center'].map((side,i)=>{
  }
  for(const [id,name] of Object.entries(names))actor.add(new Option(name,id));
  function set(id,index,mirror){
-  actor.value=Object.hasOwn(names,id)?id:[referenceId,'shiina','hiragi01'][i];
+  actor.value=Object.hasOwn(names,id)?id:[referenceId,'igari02','hiragi01'][i];
   const {rows,cols}=advPortraitGrid(actor.value+'.webp');
   face.length=0;
-  for(let j=0;j<rows*cols;j++)face.add(new Option(num(j)+' '+(['new','igari02'].includes(actor.value)?faces[j]:'表情'),j));
+  for(let j=0;j<rows*cols;j++)face.add(new Option(num(j)+' '+(actor.value==='igari02'?faces[j]:actor.value==='hir_sokolov'?['警戒・基本','不安'][j]:'表情'),j));
   face.selectedIndex=index>=0&&index<face.length?Number(index):0;
   pressed(flip,mirror);
   syncScale();
@@ -66,7 +67,7 @@ const slots=['left','right','center'].map((side,i)=>{
  face.onchange=render;
  flip.onclick=()=>{pressed(flip,!on(flip));render()};
  bar.oninput=()=>setScale(actor.value,bar.value);
- reset.onclick=()=>setScale(actor.value,100);
+ reset.onclick=()=>setScale(actor.value,defaultScale(actor.value));
  return {actor,face,flip,set,label,side,syncScale,b:box.querySelector('b'),read:()=>[actor.value,face.selectedIndex,on(flip)]};
 });
 const cache=new Map();
@@ -78,44 +79,15 @@ function load(src){
  }
  return cache.get(src);
 }
-// Preview-only proportions. The same fixed landmarks apply to every expression.
-let head=[10,15].includes(Number(params.get('head')))?Number(params.get('head')):0;
-const controls=document.querySelectorAll('#heads button');
-for(const button of controls)button.onclick=()=>{head=+button.dataset.size;render()};
-const variants=new WeakMap();
-function proportion(img,meta,amount){
- if(!amount)return img;
- const previous=variants.get(img);
- if(previous?.amount===amount)return previous.canvas;
- const canvas=document.createElement('canvas');
- canvas.width=img.width;canvas.height=img.height;
- const c=canvas.getContext('2d');
- const {center,crown}=meta,chin=251,waist=830;
- const factor=1+amount/100;
- const drop=(chin-crown)*(factor-1);
- const join=chin+drop;
- // Keep the face isotropic. Ease width into collar, distribute vertical
- // displacement over the torso. Trouser legs and feet keep original pixels.
- for(let y=0;y<waist;y++){
-  const v=y+.5;
-  const src=v<join?crown+(v-crown)/factor:v-drop*(waist-v)/(waist-join);
-  const t=Math.max(0,Math.min(1,(src-224)/80));
-  const xScale=1+(factor-1)*(1-t*t*(3-2*t));
-  c.drawImage(img,0,Math.max(0,src-.5),img.width,1,center*(1-xScale),y,img.width*xScale,1);
- }
- c.drawImage(img,0,waist,img.width,img.height-waist,0,waist,img.width,img.height-waist);
- variants.set(img,{amount,canvas});
- return canvas;
-}
 async function frame(id,index,mirror){
- const fresh=id==='new',key=id+'.webp';
+ const key=id+'.webp';
  const meta=castMeta(id);
  const custom=!full&&!index&&advCustomPose.has(key);
- const path=fresh?'../igari-preview/png/'+num(index)+'.png':'../img/'+(full?'portraits/'+baseId(id)+'.webp':(custom?'poses/':'')+key)+'?v=3';
- const whole=full||fresh;
+ const path='../img/'+(full?'portraits/'+baseId(id)+'.webp':(custom?'poses/':'')+key)+(id==='hir_sokolov'&&!full?'?v=4':'?v=3');
+ const whole=full;
  const img=await load(path);
  if(!whole)return {...advFrame(key,index,img,custom?img:null),mirror,id};
- return {img:fresh?proportion(img,meta,head):img,mirror,meta,id};
+ return {img,mirror,meta,id};
 }
 function paint(pair){
  const w=canvas.clientWidth,h=canvas.clientHeight;
@@ -163,9 +135,6 @@ async function render(){
  $('#pair').classList.toggle('trio',trio);
  slots[2].actor.closest('article').hidden=!trio;
  const visible=slots.slice(0,trio?3:2);
- $("#heads").style.display=visible.some(s=>s.actor.value==="new")?"flex":"none";
- controls.forEach(b=>pressed(b,+b.dataset.size===head));
- if(head)url.set("head",head);
  const heights=visible.map(s=>{
   const [id,index,mirror]=s.read();
   const cm=castMeta(id).cm;
@@ -177,8 +146,8 @@ async function render(){
   return cm;
  });
  const diff=heights[0]-heights[1];
- $('#info').textContent='現行猪狩 100% 固定｜'+(full?'全身：足元固定（影・別形態は基本全身絵）':'ADV：下端固定')+'｜倍率は同じ人物の全表情で共通。';
- url.set('scales',Object.entries(scales).filter(([id,value])=>value!==100&&id!==referenceId).map(([id,value])=>id+':'+value).join(','));
+ $('#info').textContent='椎名護 100% 固定｜'+(full?'全身：足元固定（影・別形態は基本全身絵）':'ADV：下端固定')+'｜倍率は同じ人物の全表情で共通。';
+ url.set('scales',Object.entries(scales).filter(([id,value])=>value!==defaultScale(id)&&id!==referenceId).map(([id,value])=>id+':'+value).join(','));
  for(const id of ['bg','zoom','gap'])url.set(id,$('#'+id).value);
  if(on($('#grid')))url.set('grid',1);
  history.replaceState(null,'','?'+url);

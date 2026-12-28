@@ -31,7 +31,7 @@ span{font-size:12px;color:#a2b8d4}
 <nav><b>比較する人物</b><button id="all">全員</button><button id="trio">猪狩・柊・各務</button></nav>
 <p>名前を押すと表示を切り替えられます。影や別形態は同じ人物にまとめています。</p>
 <div id="list"></div>
-<script src="js/adv.js?v=0452"></script>
+<script src="js/adv.js?v=0453"></script>
 <script>
 const actors = [
  ['igari02','猪狩 俊基'],['hiragi01','柊 千華'],['kagami','各務 栞'],
@@ -71,7 +71,7 @@ function paint(canvas,a){
  if(actual){
     if(!a.pose?.naturalWidth)return;
     const f=advFrame(key,0,a.pose,advCustomPose.has(key)?a.pose:null);
-    const height=advPixelsPerCm(500,h)*f.cm,width=height*f.sWidth/f.sHeight;
+    const height=advPixelsPerCm(500,h)*f.cm*advPortraitPercent(key)/100,width=height*f.sWidth/f.sHeight;
     c.drawImage(f.img,f.sx,f.sy,f.sWidth,f.sHeight,(w-width)/2,h-height,width,height);
     return;
  }
@@ -127,7 +127,7 @@ function draw(){
         a.pose=new Image();
         a.pose.onload=()=>{if(a.canvas?.isConnected)paint(a.canvas,a)};
         const key=a.id+'.webp';
-        a.pose.src='img/'+(advCustomPose.has(key)?'poses/':'')+key+'?v=3';
+        a.pose.src='img/'+(advCustomPose.has(key)?'poses/':'')+key+(key==='hir_sokolov.webp'?'?v=4':'?v=3');
     }
     if(!actual&&!a.img){
         a.img=new Image();

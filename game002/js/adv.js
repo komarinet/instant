@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.52";
+const VER_ADV = "0.4.53";
 
 // Pixels measured on the transparent full-length portraits.
 const advCast = Object.freeze({
@@ -27,6 +27,17 @@ const advCrown = {
     tadashige:.12, nurse:.105, hir_sokolov:.065, cap:.16, monban:.08,
     casinoboss:.255, godai:.06, yamata:0
 };
+// Approved ADV framing multipliers, compared against Shiina Mamoru at 100%.
+// Do not change the cast's physical height or the lower horizontal anchor.
+const advPortraitPercentages = Object.freeze({
+    shiina: 100, tadashige: 95, nurse: 113, hir_sokolov: 100,
+    kagami: 107, kagekagami: 107, hiragi01: 109, eiji: 112,
+    jingu: 95, kagejingu: 95, cap: 97, cap01: 97, monban: 95,
+    casinoboss: 95, godai: 84, godaimo: 84, yamata: 122,
+});
+function advPortraitPercent(key) {
+    return advPortraitPercentages[key.replace(/\.webp$/, '')] ?? 100;
+}
 const advFloor = 70;
 function advPixelsPerCm(width, height, zoom = 1.3) {
     return Math.min(Math.min(width / 100, height / 145) * zoom / 1.3, height / 139);
@@ -45,7 +56,8 @@ function advPortraitGrid(key) {
 }
 
 // Frame zero normally uses the same artist's pose as the expression sheet.
-const advCustomPose = new Set(['eiji.webp', 'hir_sokolov.webp']);
+// Sokolov's revised 00 and unchanged 01 share one sprite sheet.
+const advCustomPose = new Set(['eiji.webp']);
 function advFrame(key, index, image, custom) {
     const id = key.replace(/\.webp$/, '');
     const base = advVariants[id] ?? id;
@@ -259,7 +271,7 @@ class ADVManager {
                         console.warn(`[ADVManager] 画像読み込み失敗: img/${name}`);
                         resolve();
                     };
-                    const version = ['igari02.webp', 'kagami.webp'].includes(name) ? '?v=3' : ['hir_sokolov.webp', 'hir_sokolov_shadow.webp', 'hiragi01.webp', 'hir_flight.webp', 'hiragi_jiki.webp', 'hir_fortress_boss.webp'].includes(name)
+                    const version = name === 'hir_sokolov.webp' ? '?v=4' : ['igari02.webp', 'kagami.webp'].includes(name) ? '?v=3' : ['hir_sokolov.webp', 'hir_sokolov_shadow.webp', 'hiragi01.webp', 'hir_flight.webp', 'hiragi_jiki.webp', 'hir_fortress_boss.webp'].includes(name)
                         ? '?v=2' : '';
                     image.src = `img/${name}${version}`;
                 });
@@ -548,7 +560,7 @@ class ADVManager {
             if (sheet?.naturalWidth) {
                 const { img: charImg, sx, sy, sWidth, sHeight, cm } = advFrame(
                     cData.key, cData.spIndex || 0, sheet, this.assets['poses/' + cData.key]);
-                const drawHeight = density * cm;
+                const drawHeight = density * cm * advPortraitPercent(cData.key) / 100;
                 const drawWidth = sWidth * drawHeight / sHeight;
                 const drawX = gameX + anchors[column[cData.position]] * gameWidth - drawWidth / 2;
 
