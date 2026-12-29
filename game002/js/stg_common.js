@@ -132,6 +132,17 @@ class Item {
     constructor(type, x, y) { this.type = type; this.x = x; this.y = y; this.size = 15; this.alive = true; this.vy = 2; this.angle = 0; }
     update(canvas) { this.y += this.vy; this.angle += 0.1; this.x += Math.sin(this.angle) * 1; if (this.y > canvas.height/(window.devicePixelRatio||1) + this.size) this.alive = false; }
     draw(ctx) {
+        if (!Item.legacy && !new URLSearchParams(location.search).has('legacyItems')) {
+            try {
+                if (!Item.preview) Item.preview = Item.createPreview();
+                const p = Item.preview, frames = p.frames[this.type];
+                if (frames) {
+                    const frame = frames[Math.floor(this.angle * 2.4) % frames.length];
+                    ctx.drawImage(frame, this.x - 20, this.y - 20 + Math.sin(this.angle * .5)*1.5, 40, 40);
+                    return;
+                }
+            } catch (e) { Item.legacy = true; console.warn('Item preview fallback', e); }
+        }
         // ★修正：既存の三項演算子を拡張してボムの色（水色）を追加
         ctx.fillStyle = this.type === 'power' ? '#ffaa00' : (this.type === 'bomb' ? '#33ccff' : '#33ff33'); ctx.beginPath();
         if (this.type === 'power') {
@@ -146,6 +157,57 @@ class Item {
        
         // ★修正：既存の三項演算子を拡張して 'B' の文字を追加
         ctx.fillText(this.type === 'power' ? 'P' : (this.type === 'bomb' ? 'B' : 'H'), this.x, this.y + 6); ctx.textAlign = 'left'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    }
+    static createPreview() {
+        const T = THREE, renderer = new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});
+        try {
+            renderer.setSize(96,96,false);
+            const scene = new T.Scene(), camera = new T.OrthographicCamera(-1.55,1.55,1.55,-1.55,.1,20);
+            camera.position.set(0,2.2,5); camera.lookAt(0,0,0);
+            scene.add(new T.HemisphereLight(0xffffff,0x35405a,2));
+            const light = new T.DirectionalLight(0xffffff,3); light.position.set(-3,5,4); scene.add(light);
+            const metal = new T.MeshStandardMaterial({color:0x9ba9bc,metalness:.65,roughness:.35});
+            const white = new T.MeshBasicMaterial({color:0xffffff});
+            const frames = {};
+            for (const [type,color] of [['power',0xff781e],['recover',0x24e78a],['bomb',0x7975ff]]) {
+                const group = new T.Group(); scene.add(group);
+                const core = new T.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.65,roughness:.28});
+                const add=(geo,mat,x=0,y=0,z=0)=>{const m=new T.Mesh(geo,mat);m.position.set(x,y,z);group.add(m);return m;};
+                if(type==='power'){
+                    add(new T.CylinderGeometry(.84,.84,.42,6),metal).rotation.x=Math.PI/2;
+                    for(const z of [-.24,.24]){
+                        add(new T.CylinderGeometry(.65,.65,.16,6),core,0,0,z).rotation.x=Math.PI/2;
+                        const bolt=new T.Shape();bolt.moveTo(.06,.45);bolt.lineTo(-.32,-.05);bolt.lineTo(-.06,-.05);bolt.lineTo(-.15,-.45);bolt.lineTo(.34,.12);bolt.lineTo(.07,.12);bolt.closePath();
+                        add(new T.ShapeGeometry(bolt),new T.MeshBasicMaterial({color:0xfff5d5,side:T.DoubleSide}),0,0,z+Math.sign(z)*.09);
+                    }
+                }else if(type==='recover'){
+                    add(new T.CylinderGeometry(.49,.49,1.25,16),core);
+                    for(const y of [-.68,.68])add(new T.CylinderGeometry(.56,.56,.24,16),metal,0,y,0);
+                    for(const z of [-.49,.49]){
+                        add(new T.BoxGeometry(.16,.57,.05),white,0,0,z);
+                        add(new T.BoxGeometry(.57,.16,.05),white,0,0,z);
+                    }
+                }else{
+                    add(new T.SphereGeometry(.76,20,14),core);
+                    for(let k=0;k<4;k++){
+                        const ring=add(new T.TorusGeometry(.76,.075,6,24),metal);ring.rotation.y=k*Math.PI/4;
+                    }
+                    add(new T.CylinderGeometry(.25,.35,.23,12),metal,0,.79,0);
+                    add(new T.SphereGeometry(.15,12,8),white,0,.93,0);
+                }
+                frames[type]=[];
+                for(let i=0;i<24;i++){
+                    group.rotation.y=i*Math.PI*2/24;
+                    renderer.render(scene,camera);
+                    const canvas=document.createElement('canvas');canvas.width=canvas.height=96;
+                    const c=canvas.getContext('2d'),glow=c.createRadialGradient(48,48,15,48,48,46);
+                    glow.addColorStop(0,'#'+color.toString(16).padStart(6,'0')+'28');glow.addColorStop(1,'transparent');
+                    c.fillStyle=glow;c.fillRect(0,0,96,96);c.drawImage(renderer.domElement,0,0);frames[type].push(canvas);
+                }
+                scene.remove(group);group.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material&&o.material!==metal&&o.material!==white&&o.material!==core)o.material.dispose();});core.dispose();
+            }
+            metal.dispose();white.dispose();return {frames};
+        } finally {renderer.dispose();renderer.forceContextLoss();}
     }
 }
 
