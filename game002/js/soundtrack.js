@@ -25,7 +25,15 @@ const trackList = [
     { id: 'stage_zonbi', name: '21. Stage - Zombie', src: 'bgm/stage_zonbi.ogg' }, // ★追加
     { id: 'boss_zonbi', name: '22. Boss - Yamata no Orochi', src: 'bgm/boss_zonbi.ogg' }, // ★追加
     { id: 'boss_zonbi2', name: '23. Boss - Counterattack', src: 'bgm/boss_zonbi2.ogg' }, // ★追加
-    { id: 'gameover', name: '24. Game Over', src: 'bgm/gameover.ogg' } // ナンバリング調整
+    { id: 'gameover', name: '24. Game Over', src: 'bgm/gameover.ogg' },
+    { id: 'adv_hiragi_flight', name: '25. Blue Sky Rewrite', src: 'bgm/adv_hiragi_flight.ogg' },
+    { id: 'adv_hiragi_love', name: '26. Departures', src: 'bgm/adv_hiragi_love.ogg' },
+    { id: 'stage_hiragi_city', name: '27. Port City', src: 'bgm/stage_hiragi_city.ogg' },
+    { id: 'boss_hiragi_city', name: '28. Iron Citadel', src: 'bgm/boss_hiragi_city.ogg' },
+    { id: 'adv_control', name: '29. Control Room', src: 'bgm/adv_control.ogg' },
+    { id: 'adv_arctic', name: '30. Whiteout', src: 'bgm/adv_arctic.ogg' },
+    { id: 'stage_hiragi_ice', name: '31. Crystal Current', src: 'bgm/stage_hiragi_ice.ogg' },
+    { id: 'boss_hiragi_ice', name: '32. Crown of Frost', src: 'bgm/boss_hiragi_ice.ogg' },
 ];
 
 let currentAudio = null;

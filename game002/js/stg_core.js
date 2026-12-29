@@ -207,6 +207,7 @@ class STGManager {
             this.player.fireTimer++;
             if (this.player.fireTimer >= fireRate) {
                 this.player.shoot();
+                if (this.player.id === 'hiragi') window.soundManager?.playSE(this.player.powerLevel >= 5 ? 'hir_magic_power' : 'hir_magic_shot');
                 this.player.fireTimer = 0;
             }
         }
@@ -334,7 +335,9 @@ class STGManager {
                     } else {
                         b.alive = false;
                     }
+                    if (this.player.id === 'hiragi') window.soundManager?.playSE('hir_magic_hit');
                     e.hp -= (b.power || 1);
+                    if (e.hp <= 0 && this.stgId === 'hiragi_ice') window.soundManager?.playSE(e.isBoss ? 'ice_boss_break' : 'ice_break');
                     if (e.hp <= 0) {
                         this.player.score += e.isBoss ? 10000 : 100;
                         if (e.isBoss) {
@@ -357,6 +360,7 @@ class STGManager {
             if (!protectPlayer && e.alive && (!hiragiCenter || !e.isDying) &&
                 !this.player.isEntering && this.player.invincibleTimer === 0 && bodyHit) {
                 this.player.hp--; this.player.invincibleTimer = 180;
+                if (this.player.id === 'hiragi') window.soundManager?.playSE('hir_damage');
                 if (this.player.hp <= 0) return 'GAMEOVER';
             }
         }
@@ -367,6 +371,7 @@ class STGManager {
             if (!protectPlayer && eb.alive && !this.player.isEntering && this.player.invincibleTimer === 0 &&
                 Math.hypot(eb.x - this.player.x, eb.y - this.player.y) < hitRadius) {
                 eb.alive = false; this.player.hp--; this.player.invincibleTimer = 180;
+                if (this.player.id === 'hiragi') window.soundManager?.playSE('hir_damage');
                 if (this.player.hp <= 0) return 'GAMEOVER';
             }
         }
@@ -375,6 +380,7 @@ class STGManager {
             if (it.alive && !this.player.isEntering && Math.sqrt((it.x-this.player.x)**2 + (it.y-this.player.y)**2) < it.size + this.player.size) {
                 it.alive = false;
                 
+                if (it.type === 'power' && this.player.id === 'hiragi') window.soundManager?.playSE('hir_powerup');
                 if (it.type === 'power') this.player.score += (this.player.powerLevel >= 8) ? 1000 : 100;
                 if (it.type === 'recover') this.player.score += (this.player.hp >= this.player.maxHp) ? 1000 : 100;
                 if (it.type === 'bomb') this.player.score += (this.player.bombs >= 5) ? 1000 : 100;

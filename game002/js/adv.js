@@ -1067,6 +1067,9 @@ class ADVManager {
             }
         }
 
+        if (msg?.beds) window.soundManager?.ambience(msg.beds);
+        if (msg?.accent) window.soundManager?.playSE(msg.accent);
+
         if (msg && msg.se) {
             if (msg.se === 'vibration.mp3' && navigator.vibrate) {
                 navigator.vibrate([500, 200, 500]);

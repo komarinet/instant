@@ -9,6 +9,7 @@
     const crops={fish:[21,15,556,436],tern:[580,75,667,377],horn:[13,463,626,760],bell:[678,510,532,647]};
     const clamp=x=>Math.min(1,Math.max(0,x));
     function spawn(s,type,x,y,delay=0,dir=1){
+        if (!delay) window.soundManager?.playSE(type==='king'?'ice_bird_roar':type==='spire'?'ice_pillar':'ice_splash');
         const e=new Enemy(type,x,y,s.player.charData,s.advManager,stage);
         e.moveTimer=-delay; e.dir=dir;e.scale=0;e.isEmerging=true;
         s.enemies.push(e);return e;
@@ -20,6 +21,7 @@
         c.fillStyle='white';c.fillRect(-3,-1,6,2);c.restore();
     }
     function fan(s,x,y,angle,count,step,speed,color='#ff79c2'){
+        window.soundManager?.playSE('ice_shot');
         for(let i=0;i<count;i++){
             const a=angle+(i-(count-1)*.5)*step;
             const shot=new Bullet(x,y,speed*Math.cos(a),speed*Math.sin(a),color);
@@ -31,6 +33,7 @@
         const time=e.moveTimer, beat=time%360;
         const aim=Math.atan2(s.player.y-e.y,s.player.x-e.x);
         e.charge=beat>265&&beat<302?(beat-265)/75:0;
+        if(beat===45) window.soundManager?.playSE('ice_wing');
         if(beat===45||beat===90||beat===135){
             for(let side of [-1,1]){
                 fan(s,e.x+side*e.size*.66,e.y,Math.PI/2+side*(beat-90)*.008,rage?6:4,.24,3.05,'#91faff');

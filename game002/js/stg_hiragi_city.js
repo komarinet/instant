@@ -17,6 +17,7 @@
     };
 
     function spawn(stg, type, x, y, vx = 0, vy = 0) {
+        if (type === 'fighter' || type === 'drone') window.soundManager?.playSE(type === 'fighter' ? 'fighter_pass' : 'drone_fly');
         const enemy = new Enemy(type, x, y, stg.player.charData, stg.advManager, stage);
         enemy.vx = vx;
         enemy.vy = vy;
@@ -29,6 +30,7 @@
     }
 
     function fire(stg, e, speed, color, angles) {
+        window.soundManager?.playSE('enemy_gun');
         const target = Math.atan2(stg.player.y - e.y, stg.player.x - e.x);
         for (const offset of angles) {
             const angle = target + offset;
@@ -37,12 +39,15 @@
     }
 
     function launchMissile(stg, x, y, angle) {
+        window.soundManager?.playSE('missile_launch');
         const missile = spawn(stg, 'missile', x, y, Math.cos(angle) * 4, Math.sin(angle) * 4);
         missile.rotation = angle - Math.PI / 2;
         missile.launched = true;
     }
 
     function fortressFire(stg, e) {
+        if (e.moveTimer % 180 === 22) window.soundManager?.playSE('fortress_charge');
+        if (e.moveTimer % 180 === 112) window.soundManager?.playSE('fortress_cannon');
         const late = e.hp < e.maxHp * 0.45;
         if (e.moveTimer % (late ? 125 : 180) === 24) {
             for (const side of [-1, 1]) {

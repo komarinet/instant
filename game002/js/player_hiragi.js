@@ -190,6 +190,7 @@ window.PlayerControllers.hiragi = {
         const tick = TICKS.indexOf(clockFrame);
         if (tick >= 0) soundManager.playSE(tick % 2 ? 'hir_tock' : 'hir_tick');
         if (clockFrame === CLOCK_RUN) {
+            soundManager.playSE('hir_time_stop');
             stg.clockStopped = true;
             stg.freezeEnemies = true;
         }
@@ -206,8 +207,10 @@ window.PlayerControllers.hiragi = {
             stg.enemyBullets = [];
             stg.freezeEnemies = false;
             stg.clockStopped = false;
+            soundManager.playSE('hir_time_resume');
             stg.clockRelease = true;
         }
+        if (clockFrame === CLOCK_RUN + FREEZE + 12) soundManager.playSE('hir_bomb_finish');
         if (clockFrame >= CLOCK_RUN + FREEZE + 18) {
             stg.bombState = 'READY';
             stg.clockRelease = false;

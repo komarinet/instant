@@ -116,8 +116,19 @@ export const soundManager = {
         this.bgm['boss_zonbi2'].loop = true;
         this.bgm['boss_zonbi2'].volume = 0.4;
 
-        this.bgm.stage_hiragi_city = this.bgm.stage_kagami;
-        this.bgm.boss_hiragi_city = this.bgm.boss_kagami;
+        for (const id of ["adv_hiragi_flight","adv_hiragi_love","stage_hiragi_city","boss_hiragi_city","adv_control","adv_arctic","stage_hiragi_ice","boss_hiragi_ice"]) {
+            const track = this.bgm[id] = new Audio();
+            track.preload = 'none';
+            track.src = 'bgm/' + id + '.ogg';
+            track.loop = true;
+            track.volume = id.startsWith('adv_') && id !== 'adv_hiragi_flight' ? .31 : .4;
+        }
+        for (const id of ["airport_ambient","airport_chime","cabin_ambient","cabin_chime","missile_incoming","plane_explosion","plane_burning","magic_rewrite","magic_reverse","broom_flyby","sky_wind","missile_pass","missile_launch","fighter_pass","drone_fly","enemy_gun","control_radio","fortress_rumble","fortress_rise","fortress_engine","fortress_cannon","fortress_charge","fortress_alarm","falling_debris","fortress_explosion","fortress_collapse","blizzard","arctic_wave","ice_rumble","ice_pillar","ice_bird_roar","ice_wing","ice_splash","ice_shot","ice_break","ice_boss_break","hir_magic_shot","hir_magic_power","hir_magic_hit","hir_damage","hir_powerup","hir_time_stop","hir_time_resume","hir_bomb_finish"]) {
+            const sound = this.se[id] = new Audio();
+            sound.preload = 'none';
+            sound.src = 'se/' + id + '.ogg';
+            sound.volume = /^(hir_magic|enemy_gun|ice_shot|ice_break)/.test(id) ? .17 : .44;
+        }
 
         for (const [name, volume] of [['hir_tick', 0.45], ['hir_tock', 0.5], ['hir_whoosh', 0.4]]) {
             this.se[name] = new Audio(`se/${name}.ogg`);
@@ -141,7 +152,24 @@ export const soundManager = {
         return this.isMuted;
     },
     
+    beds: [],
+    ambience(ids = []) {
+        for (const id of this.beds) {
+            if (!ids.includes(id)) this.se[id].pause();
+        }
+        for (const id of ids) {
+            const s = this.se[id];
+            if (!s || !s.paused) continue;
+            s.loop = true;
+            s.volume = .26;
+            s.muted = this.isMuted;
+            s.play().catch(() => {});
+        }
+        this.beds = ids;
+    },
     playBGM: function(id) {
+        this.ambience(({stage_hiragi_ice:['arctic_wave'], boss_hiragi_ice:['arctic_wave'],
+            boss_hiragi_city:['fortress_engine'], adv_arctic:['blizzard']})[id] || []);
         if (this.currentBGM) {
             this.currentBGM.pause();
             this.currentBGM.currentTime = 0;
@@ -154,6 +182,7 @@ export const soundManager = {
     },
     
     stopBGM: function() {
+        this.ambience();
         for (let key in this.bgm) {
             this.bgm[key].pause();
             this.bgm[key].currentTime = 0;
@@ -161,7 +190,15 @@ export const soundManager = {
         this.currentBGM = null;
     },
     
+    lastFX: {},
     playSE: function(id) {
+        if (this.isMuted) return;
+        const wait = ({hir_magic_shot:150,hir_magic_hit:180,hir_magic_power:175,ice_break:180,
+            ice_shot:250,ice_splash:450,ice_pillar:500,enemy_gun:220,missile_launch:350,
+            fighter_pass:1100,drone_fly:850})[id];
+        const now = performance.now();
+        if (wait && now - this.lastFX[id] < wait) return;
+        this.lastFX[id] = now;
         if (this.se[id]) {
             const se = this.se[id].cloneNode();
             se.volume = this.se[id].volume;
