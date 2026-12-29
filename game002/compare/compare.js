@@ -83,7 +83,7 @@ async function frame(id,index,mirror){
  const key=id+'.webp';
  const meta=castMeta(id);
  const custom=!full&&!index&&advCustomPose.has(key);
- const path='../img/'+(full?'portraits/'+baseId(id)+'.webp':(custom?'poses/':'')+key)+(id==='hir_sokolov'&&!full?'?v=4':'?v=3');
+ const path='../img/'+(full?'portraits/'+baseId(id)+'.webp':(custom?'poses/':'')+key)+(!full&&id==='hiragi01'?'?v=5':id==='hir_sokolov'&&!full?'?v=4':'?v=3');
  const whole=full;
  const img=await load(path);
  if(!whole)return {...advFrame(key,index,img,custom?img:null),mirror,id};

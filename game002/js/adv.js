@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.57";
+const VER_ADV = "0.4.58";
 
 // Pixels measured on the transparent full-length portraits.
 const advCast = Object.freeze({
@@ -61,7 +61,7 @@ const advCustomPose = new Set();
 // Per-expression framing corrections; preserve the character scale and bottom anchor.
 // Hiragi 04/10 lean forward and 12 bows: keep their original pose height.
 const advFrameScale = Object.freeze({
-    hiragi01: Object.freeze({ 5: 1.03, 6: 1.04, 8: .96, 9: .89, 11: .87 }),
+    hiragi01: Object.freeze({ 5: 1.03, 6: 1.04 }),
 });
 function advFrame(key, index, image, custom) {
     const id = key.replace(/\.webp$/, '');
@@ -285,7 +285,7 @@ class ADVManager {
                         console.warn(`[ADVManager] 画像読み込み失敗: img/${name}`);
                         resolve();
                     };
-                    const version = name === 'hir_sokolov.webp' ? '?v=4' : ['igari02.webp', 'kagami.webp'].includes(name) ? '?v=3' : ['hir_sokolov.webp', 'hir_sokolov_shadow.webp', 'hiragi01.webp', 'hir_flight.webp', 'hiragi_jiki.webp', 'hir_fortress_boss.webp'].includes(name)
+                    const version = name === 'hiragi01.webp' ? '?v=5' : name === 'hir_sokolov.webp' ? '?v=4' : ['igari02.webp', 'kagami.webp'].includes(name) ? '?v=3' : ['hir_sokolov.webp', 'hir_sokolov_shadow.webp', 'hir_flight.webp', 'hiragi_jiki.webp', 'hir_fortress_boss.webp'].includes(name)
                         ? '?v=2' : '';
                     image.src = `img/${name}${version}`;
                 });
