@@ -1,4 +1,4 @@
-const VER_STG_CORE = "0.9.1"; // バージョン更新（一律ハードコーディングされていたigari分岐を完全撤廃し、選択キャラクターのstages配列マッピングによる動的制御に移行）
+const VER_STG_CORE = "0.9.2"; // バージョン更新（一律ハードコーディングされていたigari分岐を完全撤廃し、選択キャラクターのstages配列マッピングによる動的制御に移行）
 
 window.StageConfigs = window.StageConfigs || {};
 
@@ -258,6 +258,7 @@ class STGManager {
 
             const onAdvEnd = () => {
                 this.isTimeStopped = false; 
+                this.config.onBossAdvEnd?.(this, midAdvData);
                 this.enemies.forEach(e => { if (e.isBoss) e.isHidden = false; });
                 if (!this.bgmChanged) {
                     this.bgmChanged = true;

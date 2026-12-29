@@ -75,6 +75,17 @@
 
     window.StageConfigs[stage] = {
         bossDefeatFrames: 48,
+        onBossAdvEnd(stg, cuts) {
+            if (!cuts.some(cut => cut.effect === 'fortressRise')) return;
+            // The fortress has already emerged in the ADV. Resume the real
+            // encounter at its raised position, including when ADV is skipped.
+            for (const boss of stg.enemies) {
+                if (boss.type !== 'fortress') continue;
+                boss.riseFrame = visuals.riseEnd;
+                boss.isEmerging = false;
+                boss.moveTimer = 0;
+            }
+        },
         drawBackground(stg, ctx, w, h) {
             // The scenic prelude moves the camera without moving the enemy schedule.
             const cameraTimer = stg.stageTimer + (stg.introTravelFrames || 0) * Math.max(0, 1 - stg.stageTimer / bossFrame);

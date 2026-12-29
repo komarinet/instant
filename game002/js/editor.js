@@ -28,7 +28,7 @@ const fieldNames = {
 const effectNames = {
     shake: '画面を揺らす', fadeIn: '立ち絵をフェードイン', slideOutLeft: '立ち絵が左へはける',
     whiteout: '白転', blackout: '暗転', fadeFromBlack: '暗転明け',
-    flashRed: '赤フラッシュ', flashWhite: '白フラッシュ', pulse: 'ゆっくり点滅', stripeFade: '背景のストライプフェード', magicCutin: '柊・口元アップと魔法光', flightExitRight: '飛行立ち絵が右へ飛び去る', flightApproach: '飛行立ち絵が手前へ急接近', flightRecede: '飛行立ち絵が奥へ飛び去る', missilePass: 'ミサイルが至近を通過'
+    flashRed: '赤フラッシュ', flashWhite: '白フラッシュ', pulse: 'ゆっくり点滅', stripeFade: '背景のストライプフェード', magicCutin: '柊・口元アップと魔法光', flightExitRight: '飛行立ち絵が右へ飛び去る', flightApproach: '飛行立ち絵が手前へ急接近', flightRecede: '飛行立ち絵が奥へ飛び去る', missilePass: 'ミサイルが至近を通過', fortressRise: '地割れ・要塞出現'
 };
 const positions = { left: '左', center: '中央', right: '右' };
 const itemNames = {
@@ -377,7 +377,7 @@ async function preview(mode = 'still') {
     const token = requestId;
     const play = mode !== 'still';
     const display = new ADVManager({ routeId: playlist.routeId, audio: play && $('audio').checked });
-    display.holdCut = mode === 'single' && (advPortraitExitFrames(edits[selected]) > 0 || ['flightExitRight', 'flightApproach', 'flightRecede', 'missilePass'].includes(edits[selected].effect));
+    display.holdCut = mode === 'single' && (advPortraitExitFrames(edits[selected]) > 0 || ['flightExitRight', 'flightApproach', 'flightRecede', 'missilePass', 'fortressRise'].includes(edits[selected].effect));
     display.setAutoPlay(mode === 'sequence' && $('preview-auto').checked);
     display.assets = thumbnails.assets;
     display.imageRequests = thumbnails.imageRequests;

@@ -1,4 +1,4 @@
-const VER_SCENARIO_HIRAGI = "0.3.6";
+const VER_SCENARIO_HIRAGI = "0.3.7";
 
 scenarios.hiragi = (() => {
     const witch = 'hiragi01.webp';
@@ -68,15 +68,16 @@ scenarios.hiragi = (() => {
             ],
             mid_stg: [
                 { bg: control, character: shadow, place: 'Control Room', speaker: '？？？', text: 'おい、ここまで来ちまったじゃねぇか！', bgm: 'dark' },
-                { ...sokolovLine(0, ''), effect: 'fadeIn', visualFrames: 54 },
-                { bg: control, character: sokolov, item: receiver, speaker: 'AI', text: 'これは想定外ですね。' },
-                sokolovLine(0, '想定外で済むなら、秘密警察はいらねぇんだよ！'),
-                { bg: control, item: receiver, speaker: 'AI', text: '大丈夫です、ヴィクトル。我々には奥の手があります。' },
-                { ...witchLine('citysky.webp', 13, 'えっ！？　えっ！？　ええーーーーっ！？'), place: 'City', effect: 'shake' },
-                { bg: 'hir_fortress_rise.webp', effect: 'shake', sound: 'smallb', visualFrames: 55 },
-                { ...sokolovLine(0, 'はーっはっは。そうだ、こんなこともあろうかと用意しておいたんだ！'), bg: 'hir_fortress_rise.webp' },
-                sokolovLine(0, '（いやー、助かった。もうだめかと思った）'),
-                witchLine('hir_fortress_rise.webp', 11, 'あー、早く魔女王さまのとこに行かなきゃならないのにっ！'),
+                sokolovLine(1, '一体どうすりゃいいんだよ！'),
+                { bg: control, character: sokolov, spriteIndex: 1, item: receiver, itemPosition: 'right', itemScale: 80, speaker: 'AI', text: 'さすが、千年に一人と言われる魔女ですね' },
+                sokolovLine(1, '感心してる場合か'),
+                { bg: control, character: sokolov, spriteIndex: 1, item: receiver, itemPosition: 'right', itemScale: 80, speaker: 'AI', text: 'ご安心ください。奥の手があります' },
+                { bg: 'hir_fortress_rise.webp', place: 'City', effect: 'fortressRise', effectFrames: 204, advanceMode: 'auto', sound: 'smallb' },
+                { ...witchLine('hir_fortress_rise.webp', 15, 'えっ！？　えっ！？　ええーーーーっ！？'), place: 'City' },
+                { ...sokolovLine(0, 'はーっはっは。そうだ、こんなこともあろうかと用意しておいたんだ！'), place: 'Control Room' },
+                { bg: control, character: sokolov, spriteIndex: 0, item: receiver, itemPosition: 'right', itemScale: 80, speaker: 'AI', text: '嘘も方便とはよく言いますね' },
+                sokolovLine(1, 'うるせぇ！'),
+                { ...witchLine('hir_fortress_rise.webp', 5, 'あー、早く魔女王さまのとこに行かなきゃならないのにっ！'), place: 'City' },
                 { bg: 'hir_fortress_rise.webp', speaker: 'AI', text: '目標、魔女一体。殲滅します。' }
             ],
             post_stg: [

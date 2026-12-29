@@ -668,6 +668,10 @@ function loop(timestamp) {
             }
             // Other routes retain their existing transparent battle dialogue.
         case 'MID_STG_ADV':
+            if (gameState === 'MID_STG_ADV' && stgManager?.stgId === 'hiragi_city') {
+                advManager.draw(ctx, canvas, false);
+                break;
+            }
             stgManager.draw(ctx);
             advManager.draw(ctx, canvas, true); 
             break;

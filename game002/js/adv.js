@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.64";
+const VER_ADV = "0.4.65";
 
 // Pixels measured on the transparent full-length portraits.
 const advCast = Object.freeze({
@@ -107,7 +107,7 @@ function advSpeakerStyle(name) {
 
 const advEffectDurations = Object.freeze({
     shake: 30, slideOutLeft: 40, fadeIn: 60, whiteout: 50,
-    blackout: 36, fadeFromBlack: 42, flashRed: 20, flashWhite: 20, pulse: 90, stripeFade: 72, magicCutin: 72, flightExitRight: 42, flightApproach: 38, flightRecede: 84, missilePass: 40
+    blackout: 36, fadeFromBlack: 42, flashRed: 20, flashWhite: 20, pulse: 90, stripeFade: 72, magicCutin: 72, flightExitRight: 42, flightApproach: 38, flightRecede: 84, missilePass: 40, fortressRise: 204
 });
 
 // The Hiragi incantation uses a crop of the actual event CG, preserving the face
@@ -232,8 +232,157 @@ function advFlightBounds(img, x, y, w, h, frame, duration, exiting, still) {
     };
 }
 
-// A near miss on the right flank. The missile artwork points DOWN in
-// its source image, hence the rotation offset. Keep it behind the witch.
+// A 204-frame illustrated emergence. The clean ground plate, isolated
+// fortress, animated fissures, dust and debris are composed at viewport size.
+// Keeping the fortress as a separate layer prevents portrait display cropping.
+function advFortressClamp(n) { return Math.max(0, Math.min(1, n)); }
+function advFortressEase(n) { const t = advFortressClamp(n); return t * t * (3 - 2 * t); }
+function advFortressNoise(n) { return (Math.sin(n * 127.1 + 73.8) * 43758.5453) % 1 + 1; }
+function advFortressRand(n) { const r = advFortressNoise(n); return r - Math.floor(r); }
+
+function advFortressCover(ctx, img, x, y, w, h, overscan = 0) {
+    const scale = Math.max((w + overscan * 2) / img.width, (h + overscan * 2) / img.height);
+    const dw = img.width * scale, dh = img.height * scale;
+    const bx = x + (w - dw) / 2, by = y + (h - dh) / 2;
+    ctx.drawImage(img, bx, by, dw, dh);
+    return { x: bx, y: by, width: dw, height: dh };
+}
+
+function advDrawFortressScene(ctx, assets, x, y, w, h, frame, duration, finished = false) {
+    const final = assets['hir_fortress_rise.webp'];
+    const ground = assets['hir_fortress_ground.webp'];
+    const fortress = assets['hir_fortress_emerge.webp'];
+    if (!ground?.naturalWidth || !fortress?.naturalWidth) {
+        if (final?.naturalWidth) advFortressCover(ctx, final, x, y, w, h);
+        return;
+    }
+    const t = finished ? 1 : advFortressClamp(frame / Math.max(1, duration - 1));
+    const crack = advFortressEase(t / .30);
+    const opening = advFortressEase((t - .09) / .27);
+    const rise = advFortressEase((t - .27) / .51);
+    const rumble = finished ? 0 : Math.sin(Math.PI * advFortressClamp(t / .82)) * Math.min(6, h * .015);
+    const shakeX = Math.sin(frame * 1.76) * rumble;
+    const shakeY = Math.cos(frame * 2.31) * rumble * .65;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    ctx.translate(shakeX, shakeY);
+    const plate = advFortressCover(ctx, ground, x, y, w, h, 7);
+    const cx = x + w / 2;
+    const baseY = Math.min(y + h * .73, plate.y + plate.height * .65);
+    const spriteRatio = fortress.height / fortress.width;
+    // Fit the whole silhouette, including the antennae, in short wide ADV
+    // windows. Portrait screens instead use nearly the entire visual width.
+    const fw = Math.min(w * .87, plate.width * .78, (baseY - y - h * .055) / spriteRatio);
+    const fh = fw * spriteRatio;
+    const rx = fw * .49, ry = Math.min(h * .075, fw * .105);
+    const crackY = baseY - ry * .38;
+    // The aerial plate's ground begins well below the horizon. Limit all
+    // fracture branches to the concrete, not the distant buildings or sky.
+    const groundTop = Math.max(y + 1, plate.y + plate.height * .49);
+    const groundBottom = Math.min(y + h - 1, plate.y + plate.height * .805);
+    const up = Math.max(1, crackY - groundTop);
+    const down = Math.max(1, groundBottom - crackY);
+
+    // Angular fractures extend out from the foundation into the pavement.
+    if (crack > 0) {
+        const fracture = (points, growth, width) => {
+            const segments = (points.length - 1) * growth;
+            if (segments <= 0) return;
+            ctx.beginPath(); ctx.moveTo(points[0][0], points[0][1]);
+            for (let k = 0; k < Math.ceil(segments); k++) {
+                const f = Math.min(1, segments - k);
+                const [a, b] = [points[k], points[k+1]];
+                ctx.lineTo(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f);
+            }
+            ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+            ctx.lineWidth = width * 1.8; ctx.strokeStyle = 'rgba(192,184,175,.45)'; ctx.stroke();
+            ctx.lineWidth = width; ctx.strokeStyle = 'rgba(31,27,33,.93)'; ctx.stroke();
+        };
+        for (let k = 0; k < 12; k++) {
+            const angle = k * Math.PI / 6 + .19;
+            const points = [];
+            for (let j = 0; j < 10; j++) {
+                const r = .22 + j * .165;
+                const a = angle + (advFortressRand(k * 11 + j + 2) - .5) * .20;
+                const sin = Math.sin(a);
+                const dy = sin * (sin < 0 ? up : down) * r / 1.85;
+                points.push([cx + Math.cos(a) * rx * r, crackY + dy]);
+            }
+            const width = Math.max(.9, h * .0036) * (1 - k % 3 * .13);
+            fracture(points, crack, width);
+            const p = points[4], n = points[5];
+            const boundY = n => Math.max(groundTop, Math.min(groundBottom, n));
+            const branch = [p, [(p[0] + n[0]) / 2 + Math.sin(angle) * rx * .09, boundY((p[1] + n[1]) / 2 - Math.cos(angle) * ry * .4)],
+                [n[0] + Math.sin(angle) * rx * .21, boundY(n[1] - Math.cos(angle) * ry * .72)]];
+            fracture(branch, advFortressClamp((crack - .35) * 1.6), width * .52);
+        }
+    }
+
+    // A jagged opening widens before the fortress rises through the ground.
+    if (opening > 0) {
+        ctx.save();
+        ctx.beginPath();
+        for (let k = 0; k <= 28; k++) {
+            const index = k % 28, angle = index * Math.PI * 2 / 28;
+            const jitter = .83 + .22 * advFortressRand(index + 49);
+            const px = cx + Math.cos(angle) * rx * opening * jitter;
+            const py = baseY - ry * .62 + Math.sin(angle) * ry * opening * jitter * (1 - rise * .34);
+            if (!k) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        const pit = ctx.createLinearGradient(0, baseY - ry * 1.6, 0, baseY + ry * .4);
+        pit.addColorStop(0, '#413b40'); pit.addColorStop(.62, '#29242b'); pit.addColorStop(1, '#544b50');
+        ctx.fillStyle = pit; ctx.fill();
+        ctx.lineWidth = Math.max(1.2, h * .005); ctx.strokeStyle = '#69616a'; ctx.stroke();
+        ctx.restore();
+    }
+    if (rise > 0) {
+        // The part still underground is masked. The fully raised fortress
+        // retains its scale rather than sliding upward as a flat picture.
+        ctx.save();
+        ctx.beginPath(); ctx.rect(x - 8, y - 8, w + 16, baseY - y + 8); ctx.clip();
+        ctx.drawImage(fortress, cx - fw / 2, baseY - rise * fh, fw, fh);
+        ctx.restore();
+    }
+
+    // Soil and concrete plume: deterministic particles remain coherent as
+    // they move across frames, without frame-to-frame random flicker.
+    if (opening > 0) {
+        for (let k = 0; k < 32; k++) {
+            const life = advFortressClamp((t - .12 - .025 * (k % 9)) / .67);
+            if (life <= 0) continue;
+            const side = k % 2 ? -1 : 1;
+            const spread = .12 + advFortressRand(k + 2) * .85;
+            const px = cx + side * rx * spread * (.66 + life * .60);
+            const py = baseY - ry * (.12 + advFortressRand(k + 14) * .44) - life * h * (.025 + advFortressRand(k + 22) * .095);
+            const rad = Math.max(3, h * (.019 + advFortressRand(k + 12) * .036) * (.6 + life * 1.9));
+            const alpha = (.34 + .12 * Math.sin(life * Math.PI)) * (1 - life * .64) * (1 - .56 * advFortressEase((t - .79) / .21));
+            const mist = ctx.createRadialGradient(px, py, 0, px, py, rad);
+            mist.addColorStop(0, 'rgba(201,192,182,' + alpha + ')');
+            mist.addColorStop(.52, 'rgba(155,149,147,' + alpha * .65 + ')');
+            mist.addColorStop(1, 'rgba(145,139,141,0)');
+            ctx.fillStyle = mist; ctx.fillRect(px-rad, py-rad, rad*2, rad*2);
+        }
+        if (!finished && t < .77) {
+            for (let k = 0; k < 26; k++) {
+                const life = (t - .17 - .025 * (k % 7)) / .54;
+                if (life <= 0 || life >= 1) continue;
+                const side = k % 2 ? -1 : 1;
+                const px = cx + side * rx * (.28 + advFortressRand(k + 62) * .74) * (.75 + life * .8);
+                const py = baseY - h * (.035 + advFortressRand(k + 71) * .085) * Math.sin(life * Math.PI) + ry * life * .35;
+                const size = Math.max(1.2, h * (.004 + .006 * advFortressRand(k + 80))) * (1 - life * .65);
+                ctx.save(); ctx.translate(px, py); ctx.rotate(k + life * 5);
+                ctx.globalAlpha = (1 - life) * .80;
+                ctx.fillStyle = k % 2 ? '#5f5757' : '#887f78';
+                ctx.beginPath(); ctx.moveTo(-size, size * .4); ctx.lineTo(size*.2, -size); ctx.lineTo(size, size*.7); ctx.closePath(); ctx.fill();
+                ctx.restore();
+            }
+        }
+    }
+    ctx.restore();
+}
+
+// A near miss on the right flank. The source artwork points down.
 function advDrawMissilePass(ctx, img, x, y, w, h, frame, duration) {
     if (!img || !img.naturalWidth) return;
     const t = Math.max(0, Math.min(1, frame / Math.max(1, duration)));
@@ -531,6 +680,8 @@ function advDialogueLayouts(cuts, route) {
     const dialogue = cut => cut?.character && cut.speaker && cut.text?.trim() &&
         !cut.maskBg && !cut.item && !advPortraitExitFrames(cut) && cut.effect !== 'slideOutLeft';
     const identity = cut => advSpeakerStyle(cut.speaker).name;
+    // A mystery silhouette and its revelation are the same person, not conversational partners.
+    const subject = key => key === 'hir_sokolov_shadow.webp' ? 'hir_sokolov.webp' : key;
     const opposite = side => side === 'right' ? 'left' : 'right';
     for (let i = 0; i < cuts.length; i++) {
         const cut = cuts[i];
@@ -540,12 +691,12 @@ function advDialogueLayouts(cuts, route) {
         const previous = cuts[i-1];
         const sameScene = previous && previous.bg === cut.bg && dialogue(previous);
         const prior = sameScene ? layouts[i-1] : [];
-        const self = prior.find(a => a.key === actor.key);
+        const self = prior.find(a => subject(a.key) === subject(actor.key));
         const exit = actor.exit || cut.effect === 'slideOutLeft';
         if (!dialogue(cut) && !(exit && self)) continue;
 
         // Keep the listener's most recent expression. Never carry an exit across cuts.
-        const others = prior.filter(a => a.key !== actor.key && a.position !== 'center');
+        const others = prior.filter(a => subject(a.key) !== subject(actor.key) && a.position !== 'center');
         let listener = others.find(a => !a.listening) ?? others[0];
         if (listener && !self && identity(previous) === identity(cut)) listener = null;
         if (!listener && !exit) {
@@ -556,6 +707,7 @@ function advDialogueLayouts(cuts, route) {
                 if (next.bg !== cut.bg || !dialogue(next) || next.effect === 'fadeIn' ||
                     next.characterPosition === 'center') break;
                 if (next.character === actor.key) continue;
+                if (subject(next.character) === subject(actor.key)) break;
                 if (identity(next) !== identity(cut)) listener = {...layouts[j][0], spIndex:0};
                 break;
             }
@@ -614,7 +766,11 @@ class ADVManager {
     }
 
     loadImages(images) {
-        const sources = images.flatMap(key => advCustomPose.has(key) ? [key, 'poses/' + key] : [key]);
+        // The fortress shot is a layered illustration. Include its animation
+        // plates for the game as well as the scenario editor's preview.
+        const layers = images.includes('hir_fortress_rise.webp')
+            ? ['hir_fortress_ground.webp', 'hir_fortress_emerge.webp'] : [];
+        const sources = [...images, ...layers].flatMap(key => advCustomPose.has(key) ? [key, 'poses/' + key] : [key]);
         return Promise.all([...new Set(sources)].map(name => {
             if (!this.imageRequests.has(name)) {
                 const request = new Promise(resolve => {
@@ -682,9 +838,9 @@ class ADVManager {
     next() {
         if (!this.isActive) return;
         const cut = this.currentScenario[this.index];
-        // Keep the two camera-pass shots intact even if the player taps during
+        // Keep cinematic actions intact even if the player taps during
         // the automatic action. The game's separate skip action is unchanged.
-        if ((advFlightPassEffects.has(cut?.effect) || cut?.effect === 'missilePass') && cut.advanceMode === 'auto' &&
+        if ((advFlightPassEffects.has(cut?.effect) || ['missilePass', 'fortressRise'].includes(cut?.effect)) && cut.advanceMode === 'auto' &&
             this.visualTimer < advEffectFrames(cut) + (cut.delay ?? 0)) return;
         if (this.page + 1 < this.pageCount) {
             clearTimeout(this.transitionTimeout);
@@ -848,7 +1004,14 @@ class ADVManager {
             slideX = (currentMsg.effectFrames === undefined ? -15 * (frame + 1) : -gameWidth * 1.25 * progress) * strength;
         }
 
-        if (this.assets[currentMsg.maskBg] && this.assets[currentMsg.bg]) {
+        if (currentMsg.bg === 'hir_fortress_rise.webp') {
+            const animated = currentMsg.effect === 'fortressRise';
+            advDrawFortressScene(ctx, this.assets, gameX, gameY, gameWidth, visualAreaHeight,
+                frame, duration, still || !animated);
+            if (animated && !still && this.audio && frame === Math.round(duration * .26)) {
+                window.soundManager?.playSE('smallb');
+            }
+        } else if (this.assets[currentMsg.maskBg] && this.assets[currentMsg.bg]) {
             const topBg = this.assets[currentMsg.bg]; 
             const bottomBg = this.assets[currentMsg.maskBg]; 
             const delay = currentMsg.effectFrames ?? currentMsg.maskDelay ?? (currentMsg.effect === 'stripeFade' ? 72 : 90);
@@ -1202,7 +1365,10 @@ class ADVManager {
                     effect ? duration * (flashBack ? 2 : 1) : 0,
                     currentMsg.maskBg ? currentMsg.maskDelay ?? (effect === 'stripeFade' ? 72 : 90) : 0,
                     currentMsg.flyby ? 40 : 0, currentMsg.missileTurn ? 85 : 0) + (currentMsg.delay ?? 0);
-                if (this.autoPlay && currentMsg.advanceMode !== 'manual' && frame >= end
+                if (effect === 'fortressRise' && currentMsg.advanceMode === 'auto' && !this.holdCut &&
+                    this.visualTimer >= advEffectFrames(currentMsg) + (currentMsg.delay ?? 0)) {
+                    this.next();
+                } else if (this.autoPlay && currentMsg.advanceMode !== 'manual' && frame >= end
                     && ++this.autoFrames >= 120) this.next();
             } else if (canAdvance && exitFrames) {
                 if (currentMsg.advanceMode === 'auto' && this.visualTimer >= advEffectFrames(currentMsg) + (currentMsg.delay ?? 0)) {
