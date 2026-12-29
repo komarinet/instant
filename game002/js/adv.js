@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.60";
+const VER_ADV = "0.4.61";
 
 // Pixels measured on the transparent full-length portraits.
 const advCast = Object.freeze({
@@ -107,7 +107,7 @@ function advSpeakerStyle(name) {
 
 const advEffectDurations = Object.freeze({
     shake: 30, slideOutLeft: 40, fadeIn: 60, whiteout: 50,
-    blackout: 36, fadeFromBlack: 42, flashRed: 20, flashWhite: 20, pulse: 90, stripeFade: 72, magicCutin: 72
+    blackout: 36, fadeFromBlack: 42, flashRed: 20, flashWhite: 20, pulse: 90, stripeFade: 72, magicCutin: 72, flightExitRight: 42
 });
 
 // The Hiragi incantation uses a crop of the actual event CG, preserving the face
@@ -212,6 +212,40 @@ function advMagicDissolveLight(ctx, img, x, y, w, h, frame, progress, strength) 
     ctx.restore();
 }
 
+// Independent illustration layer: keep the complete flying character and broom
+// inside the visual area at every aspect ratio, without scaling the background.
+function advFlightBounds(img, x, y, w, h, frame, duration, exiting, still) {
+    const ratio = img.width / img.height;
+    const width = Math.min(w * .94, h * .88 * ratio);
+    const height = width / ratio;
+    const left = x + (w - width) / 2;
+    const top = y + (h - height) / 2;
+    const bob = still || exiting ? 0 : Math.sin(frame * Math.PI / 90) * Math.min(4, h * .009);
+    const t = exiting && !still ? Math.min(1, frame / Math.max(1, duration - 1)) : 0;
+    // Accelerate off the right edge, climbing slightly. At the final frame,
+    // even the broom bristles are outside the visual region.
+    const ease = t ** 1.65;
+    return {
+        x: left + (x + w + width * .04 - left) * ease,
+        y: top + bob - h * .11 * ease,
+        width, height, gone: t >= 1
+    };
+}
+
+function advDrawFlightActor(ctx, img, x, y, w, h, frame, duration, exiting, still) {
+    if (!img?.naturalWidth || img.height <= 0 || w <= 0 || h <= 0) return;
+    const rect = advFlightBounds(img, x, y, w, h, frame, duration, exiting, still);
+    if (rect.gone) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, rect.x, rect.y, rect.width, rect.height);
+    ctx.restore();
+}
+
 const advPortraitSuffixes = ['', '2', '3'];
 const advDefaultExitFrames = 36;
 
@@ -276,7 +310,7 @@ function advEffectFrames(cut) {
 
 function advBackgroundOnly(cut) {
     return Boolean(cut.bg || cut.maskBg) && !cut.text?.trim() && !cut.character
-        && !cut.character2 && !cut.character3 && !cut.item;
+        && !cut.character2 && !cut.character3 && !cut.item && !cut.flightSprite;
 }
 
 function advPortraitActors(cut, route) {
@@ -766,6 +800,11 @@ class ADVManager {
         });
         ctx.restore();
         ctx.globalAlpha = 1.0;
+
+        if (currentMsg.flightSprite) {
+            advDrawFlightActor(ctx, this.assets[currentMsg.flightSprite], gameX, gameY, gameWidth, visualAreaHeight,
+                frame, duration, currentMsg.effect === 'flightExitRight', still);
+        }
 
         if (currentMsg.effect === 'magicCutin') {
             advMagicCutin(ctx, this.assets[currentMsg.bg], gameX, gameY, gameWidth, visualAreaHeight,
