@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.56";
+const VER_ADV = "0.4.57";
 
 // Pixels measured on the transparent full-length portraits.
 const advCast = Object.freeze({
@@ -61,7 +61,7 @@ const advCustomPose = new Set();
 // Per-expression framing corrections; preserve the character scale and bottom anchor.
 // Hiragi 04/10 lean forward and 12 bows: keep their original pose height.
 const advFrameScale = Object.freeze({
-    hiragi01: Object.freeze({ 5: 1.03, 6: 1.04, 8: 1.07 }),
+    hiragi01: Object.freeze({ 5: 1.03, 6: 1.04, 8: .96, 9: .89, 11: .87 }),
 });
 function advFrame(key, index, image, custom) {
     const id = key.replace(/\.webp$/, '');
