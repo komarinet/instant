@@ -21,14 +21,14 @@ const fieldNames = {
     itemScale: 'アイテムの大きさ（%）', itemFrame: 'アイテムの枠', effect: '演出',
     effectFrames: '演出の長さ（フレーム）', effectStrength: '演出の強さ（%）', maskBg: '背景の切替先',
     advanceMode: 'コマ送り', sound: '効果音', se: '振動・ビープ音', bgm: 'BGM',
-    flyby: '柊の飛び去り', missileTurn: 'ミサイル反転',
+    flyby: '柊の飛び去り', missileTurn: 'ミサイル反転', magicGlow: '魔法光を重ねる',
     place: '場所表示', time: '時刻表示', delay: '表示までの待ち時間', maskDelay: '背景切替の長さ',
     visualFrames: '自動送りの時間', isRight: '本編の左右指定'
 };
 const effectNames = {
     shake: '画面を揺らす', fadeIn: '立ち絵をフェードイン', slideOutLeft: '立ち絵が左へはける',
     whiteout: '白転', blackout: '暗転', fadeFromBlack: '暗転明け',
-    flashRed: '赤フラッシュ', flashWhite: '白フラッシュ', pulse: 'ゆっくり点滅', stripeFade: '背景のストライプフェード'
+    flashRed: '赤フラッシュ', flashWhite: '白フラッシュ', pulse: 'ゆっくり点滅', stripeFade: '背景のストライプフェード', magicCutin: '柊・口元アップと魔法光'
 };
 const positions = { left: '左', center: '中央', right: '右' };
 const itemNames = {
@@ -42,7 +42,7 @@ const specialSounds = new Set(['vibration.mp3', 'alarm.mp3']);
 const speakers = new Set();
 const items = new Set();
 const selectFields = ['bg', 'item', 'itemPosition', 'effect', 'maskBg', 'advanceMode', 'bgm', 'sound', 'se'];
-const checkFields = ['itemFrame', 'flyby', 'missileTurn'];
+const checkFields = ['itemFrame', 'flyby', 'missileTurn', 'magicGlow'];
 const numericFields = ['itemScale', 'effectFrames', 'effectStrength'];
 const ranges = { itemScale: [25, 150], effectFrames: [6, 900], effectStrength: [0, 100], delay: [0, 3600],
     maskDelay: [1, 3600], visualFrames: [1, 3600] };

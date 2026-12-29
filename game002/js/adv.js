@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.59";
+const VER_ADV = "0.4.60";
 
 // Pixels measured on the transparent full-length portraits.
 const advCast = Object.freeze({
@@ -107,8 +107,110 @@ function advSpeakerStyle(name) {
 
 const advEffectDurations = Object.freeze({
     shake: 30, slideOutLeft: 40, fadeIn: 60, whiteout: 50,
-    blackout: 36, fadeFromBlack: 42, flashRed: 20, flashWhite: 20, pulse: 90, stripeFade: 72
+    blackout: 36, fadeFromBlack: 42, flashRed: 20, flashWhite: 20, pulse: 90, stripeFade: 72, magicCutin: 72
 });
+
+// The Hiragi incantation uses a crop of the actual event CG, preserving the face
+// and lighting instead of introducing a differently drawn close-up.
+const advMagicFocus = Object.freeze({ x: .548, y: .367 });
+
+function advMagicHalo(ctx, cx, cy, radius, frame, intensity) {
+    if (intensity <= 0 || radius <= 0) return;
+    ctx.save();
+    const alpha = intensity * (.94 + .06 * Math.sin(frame * .12));
+    const tint = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+    tint.addColorStop(0, 'rgba(174,94,255,' + .22 * alpha + ')');
+    tint.addColorStop(.5, 'rgba(106,54,255,' + .13 * alpha + ')');
+    tint.addColorStop(1, 'rgba(110,66,255,0)');
+    ctx.fillStyle = tint;
+    ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+    ctx.globalCompositeOperation = 'screen';
+    const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+    halo.addColorStop(0, 'rgba(253,244,255,' + .75 * alpha + ')');
+    halo.addColorStop(.16, 'rgba(228,201,255,' + .57 * alpha + ')');
+    halo.addColorStop(.43, 'rgba(171,109,255,' + .26 * alpha + ')');
+    halo.addColorStop(1, 'rgba(127,50,235,0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+    // Sparse motes spread outward from the incantation, with a cool color
+    // distinct from the warm orange cabin fire.
+    for (let i = 0; i < 12; i++) {
+        const a = i * 2.39996 + frame * .009;
+        const phase = (i / 12 + frame * .012) % 1;
+        const r = radius * (.22 + .76 * phase);
+        ctx.globalAlpha = alpha * Math.sin(phase * Math.PI) * .85;
+        ctx.fillStyle = i % 3 === 0 ? '#fff7ff' : '#ca9dff';
+        ctx.beginPath();
+        const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r * .72;
+        const size = Math.max(.8, radius * (.009 + .006 * (i % 3)));
+        if (i % 4 === 0) {
+            ctx.moveTo(px, py - size * 2.8);
+            ctx.lineTo(px + size * .65, py - size * .6);
+            ctx.lineTo(px + size * 2.1, py);
+            ctx.lineTo(px + size * .65, py + size * .6);
+            ctx.lineTo(px, py + size * 2.8);
+            ctx.lineTo(px - size * .65, py + size * .6);
+            ctx.lineTo(px - size * 2.1, py);
+            ctx.lineTo(px - size * .65, py - size * .6);
+            ctx.closePath();
+        } else ctx.arc(px, py, size, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
+function advMagicCutin(ctx, img, x, y, w, h, frame, duration, strength) {
+    if (!img?.naturalWidth || h <= 0 || strength <= 0) return;
+    const reveal = Math.min(1, Math.max(0, frame / Math.min(18, duration)));
+    const ease = 1 - (1 - reveal) ** 3;
+    if (!ease) return;
+    const bandW = w * .94;
+    const bandH = Math.min(h * .46, bandW / 2.6);
+    const left = x + (w - bandW) / 2;
+    const top = y + h * .48 - bandH / 2;
+    const cx = x + w / 2;
+    const cy = top + bandH / 2;
+    const sw = img.width * .29;
+    const sh = sw * bandH / bandW;
+    const sx = Math.max(0, Math.min(img.width - sw, img.width * advMagicFocus.x - sw / 2));
+    const sy = Math.max(0, Math.min(img.height - sh, img.height * advMagicFocus.y - sh / 2));
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    ctx.fillStyle = 'rgba(7,3,17,' + .42 * ease * strength + ')';
+    ctx.fillRect(x, y, w, h);
+    ctx.beginPath();
+    ctx.rect(cx - bandW * ease / 2, top, bandW * ease, bandH);
+    ctx.clip();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, sx, sy, sw, sh, left, top, bandW, bandH);
+    const light = Math.min(1, Math.max(0, (frame - 18) / Math.max(1, duration - 18)));
+    // Offset the bright core just below the mouth so the expression stays readable.
+    advMagicHalo(ctx, cx, cy + bandH * .24, bandH * .85, frame, (.28 + light * .72) * ease * strength);
+    ctx.globalAlpha = ease * strength;
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#e7d4ff';
+    ctx.shadowColor = '#ad6dff';
+    ctx.shadowBlur = 10;
+    ctx.strokeRect(left + .75, top + .75, bandW - 1.5, bandH - 1.5);
+    ctx.restore();
+}
+
+function advMagicDissolveLight(ctx, img, x, y, w, h, frame, progress, strength) {
+    if (!img?.naturalWidth || h <= 0) return;
+    const scale = Math.max(w / img.width, h / img.height);
+    const cx = x + (w - img.width * scale) / 2 + img.width * scale * advMagicFocus.x;
+    const cy = y + (h - img.height * scale) / 2 + img.height * scale * (advMagicFocus.y + .06);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    advMagicHalo(ctx, cx, cy, Math.min(w, h) * (.42 + progress * .25),
+        frame, (1 - progress) * strength);
+    ctx.restore();
+}
 
 const advPortraitSuffixes = ['', '2', '3'];
 const advDefaultExitFrames = 36;
@@ -663,7 +765,15 @@ class ADVManager {
             }
         });
         ctx.restore();
-        ctx.globalAlpha = 1.0; 
+        ctx.globalAlpha = 1.0;
+
+        if (currentMsg.effect === 'magicCutin') {
+            advMagicCutin(ctx, this.assets[currentMsg.bg], gameX, gameY, gameWidth, visualAreaHeight,
+                still ? duration : frame, duration, strength);
+        } else if (currentMsg.magicGlow && !still) {
+            advMagicDissolveLight(ctx, this.assets[currentMsg.bg], gameX, gameY, gameWidth, visualAreaHeight,
+                frame, progress, strength);
+        }
 
         {
             const { name: speakerName, ruby: speakerRuby, color: accent } = advSpeakerStyle(currentMsg.speaker || '');
@@ -700,7 +810,14 @@ class ADVManager {
                 ctx.beginPath();
                 ctx.rect(dialogueX + padding, dialogueY + headerHeight + 1, dialogueWidth - padding * 2, dialogueHeight - headerHeight - 2);
                 ctx.clip();
-                pageLines.forEach((line, i) => ctx.fillText(line, dialogueX + padding, dialogueY + headerHeight + textFont + 2 + i * lineHeight));
+                // Give the incantation a brief pause after "私は" before the rest appears.
+                // The original text and wrapping stay unchanged, including in the still preview.
+                let remaining = currentMsg.effect === 'magicCutin' && !still && this.page === 0 && frame < (currentMsg.delay ?? 0) + 20
+                    ? 3 : Infinity;
+                pageLines.forEach((line, i) => {
+                    ctx.fillText(line.slice(0, remaining), dialogueX + padding, dialogueY + headerHeight + textFont + 2 + i * lineHeight);
+                    remaining = Math.max(0, remaining - line.length);
+                });
                 ctx.restore();
 
                 const right = dialogueX + dialogueWidth - padding;
