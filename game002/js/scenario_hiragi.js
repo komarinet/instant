@@ -1,4 +1,4 @@
-const VER_SCENARIO_HIRAGI = "0.2.0";
+const VER_SCENARIO_HIRAGI = "0.3.0";
 
 scenarios.hiragi = (() => {
     const witch = 'hiragi01.webp';
@@ -16,13 +16,37 @@ scenarios.hiragi = (() => {
 
     return {
         opening: [
-            { ...witchLine('airport.webp', 15, '秒で帰ってくるからねー！　俊基ーー！'), character2: pilot, spriteIndex2: 0, place: 'Airport', time: '2026.04', bgm: 'relax' },
-            { bg: 'airport02.webp', visualFrames: 42 },
-            { bg: 'hir_cabin.webp', place: 'Cabin', speaker: '機内放送', text: '当機は間もなく離陸いたします。シートベルトをお締めください。' },
-            { ...witchLine('hir_cabin.webp', 11, '『そこに私はいなかった』'), sound: 'hir_whoosh', bgm: 'stop' },
-            { bg: 'hir_cabin.webp', visualFrames: 28 },
-            { bg: 'breakplane.webp', place: 'Airport', effect: 'shake', sound: 'smallb', visualFrames: 36 },
-            { bg: 'breakplane.webp', character: pilot, spriteIndex: 12, speaker: '猪狩', text: '千華！　千華ァーーーー！' }
+            { bg: "airport.webp", character: witch, character2: pilot, spriteIndex: 0, spriteIndex2: 2, isRight: true, characterPosition2: "left", speaker: "猪狩 俊基", text: "魔女の里かー。俺も仕事じゃなきゃ行きたかったな", place: "Airport", time: "2026.04", bgm: "relax" },
+            { bg: "airport.webp", character: witch, character2: pilot, spriteIndex: 9, spriteIndex2: 1, isRight: true, characterPosition2: "left", speaker: "柊 千華", text: "まあまあ、今回は修行で行くんだし" },
+            { bg: "airport.webp", character: witch, character2: pilot, spriteIndex: 1, spriteIndex2: 1, isRight: true, characterPosition2: "left", speaker: "柊 千華", text: "一緒に行ってもどこへも行けないよ？" },
+            { bg: "airport.webp", character: witch, character2: pilot, spriteIndex: 0, spriteIndex2: 3, isRight: true, characterPosition2: "left", speaker: "猪狩 俊基", text: "知的好奇心ってやつさ" },
+            { bg: "airport.webp", character: witch, character2: pilot, spriteIndex: 0, spriteIndex2: 2, isRight: true, characterPosition2: "left", speaker: "猪狩 俊基", text: "この科学の時代に魔女の里だろ？" },
+            { bg: "airport.webp", character: witch, character2: pilot, spriteIndex: 0, spriteIndex2: 10, isRight: true, characterPosition2: "left", speaker: "猪狩 俊基", text: "磁場とか放射線量とか測定してぇー" },
+            { bg: "airport.webp", character: witch, character2: pilot, spriteIndex: 2, spriteIndex2: 10, isRight: true, characterPosition2: "left", speaker: "柊 千華", text: "でたよ、科学バカ・・・" },
+            { bg: "airport.webp", character: witch, character2: pilot, spriteIndex: 6, spriteIndex2: 10, isRight: true, characterPosition2: "left", speaker: "柊 千華", text: "（小声）まあ、そんなとこも好きだけど・・・" },
+            { bg: "airport.webp", character: witch, character2: pilot, spriteIndex: 6, spriteIndex2: 11, isRight: true, characterPosition2: "left", speaker: "猪狩 俊基", text: "なんか言ったか？" },
+            { bg: "airport.webp", character: witch, character2: pilot, spriteIndex: 9, spriteIndex2: 11, isRight: true, characterPosition2: "left", speaker: "柊 千華", text: "ううん。じゃあ、行ってくる" },
+            { bg: "airport.webp", character: witch, character2: pilot, spriteIndex: 9, spriteIndex2: 1, isRight: true, characterPosition2: "left", speaker: "猪狩 俊基", text: "ああ。気をつけて" },
+            { bg: "airport.webp", character: witch, character2: pilot, spriteIndex: 0, spriteIndex2: 1, isRight: true, characterPosition2: "left", speaker: "柊 千華", text: "・・・あのさ、俊基" },
+            { bg: "airport.webp", character: witch, character2: pilot, spriteIndex: 7, spriteIndex2: 1, isRight: true, characterPosition2: "left", speaker: "柊 千華", text: "一ヶ月で浮気とかしたら魂ごと滅ぼすから" },
+            { bg: "airport.webp", character: witch, character2: pilot, spriteIndex: 7, spriteIndex2: 9, isRight: true, characterPosition2: "left", speaker: "猪狩 俊基", text: "だ、大丈夫だって" },
+            { bg: "airport.webp", character: witch, character2: pilot, spriteIndex: 10, spriteIndex2: 9, isRight: true, characterPosition2: "left", speaker: "柊 千華", text: "冗談よ。じゃねー" },
+            { bg: "airport.webp", character: witch, character2: pilot, spriteIndex: 10, spriteIndex2: 9, isRight: true, characterPosition: "right", characterPosition2: "left", characterExit: "left", characterExitFrames: 40, advanceMode: "auto", text: "" },
+            { bg: "hir_cabin.webp", character: witch, spriteIndex: 0, speaker: "フライトアテンダント", text: "まもなく当機は離陸態勢に入ります。\n座席のベルトをお確かめください。", place: "Cabin" },
+            { bg: "hir_cabin.webp", place: "Cabin", speaker: "柊 千華", text: "待っててね、俊基", character: witch, spriteIndex: 9 },
+            { bg: "hir_cabin.webp", character: witch, spriteIndex: 1, speaker: "柊 千華", text: "魔女王さまの修行なんて\n秒で終わらせちゃうんだから" },
+            { bg: "hir_cabin.webp", character: witch, spriteIndex: 14, text: "ヒュルルルル・・・", bgm: "stop", sound: "hir_whoosh" },
+            { bg: "hir_cabin.webp", character: witch, spriteIndex: 14, speaker: "柊 千華", text: "えっ！？　何！？" },
+            { bg: "hir_cabin_blast.webp", place: "Cabin", effect: "shake", effectFrames: 36, sound: "smallb", visualFrames: 36 },
+            { bg: "breakplane.webp", character: pilot, spriteIndex: 4, speaker: "猪狩 俊基", text: "・・・嘘だろ！？　千華！　千華ァ！！", place: "Airport" },
+            { speaker: "柊 千華", text: "・・・『私は　そこに　いなかった』", bg: "hir_cabin_blast.webp", place: "Cabin", sound: "hir_tick", effect: "pulse", effectFrames: 54 },
+            { bg: "bluesky.webp", flyby: true, place: "Airport Sky", effect: "flashWhite", effectFrames: 40, visualFrames: 40, sound: "hir_whoosh", bgm: "stage_hiragi" },
+            { bg: "bluesky.webp", character: witch, spriteIndex: 5, speaker: "柊 千華", text: "あーもう！　誰よ！？　\n私を殺そうとしたのは！" },
+            { bg: "bluesky.webp", character: witch, spriteIndex: 8, missileTurn: false, speaker: "柊 千華", text: "軍用ミサイルね。北北東、距離200か" },
+            { bg: "hir_flight.webp", speaker: "柊 千華", text: "待ってなさい！\n今すぐ懲らしめてやるんだから！" },
+            { bg: "bluesky.webp", character: witch, spriteIndex: 14, speaker: "柊 千華", text: "そういえば。俊基に無事だって伝えないと" },
+            { bg: "bluesky.webp", character: witch, spriteIndex: 1, speaker: "柊 千華", text: "ま、あとでいっか！" },
+            { bg: "bluesky.webp", character: witch, spriteIndex: 5, speaker: "柊 千華", text: "待ってなさいよ！　犯人め！" }
         ],
         1: {
             stgId: 'hiragi_city',
