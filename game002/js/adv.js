@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.58";
+const VER_ADV = "0.4.59";
 
 // Pixels measured on the transparent full-length portraits.
 const advCast = Object.freeze({
@@ -253,6 +253,30 @@ function advDialogueLayouts(cuts, route) {
     return layouts;
 }
 
+// Compare speaker identity independently of a portrait's slot or its left/right position.
+const advCharacterSpeakers = Object.freeze({
+    igari02: ['猪狩'], kagami: ['各務'], hiragi01: ['柊'], shiina: ['護'],
+    eiji: ['衛二'], tadashige: ['忠重'], jingu: ['神宮寺'], nurse: ['桧山'],
+    hir_sokolov: ['ソコロフ'], cap: ['ジョン・サクラダ'], monban: ['門番'],
+    casinoboss: ['カジノオーナー'], godai: ['G・O・D・A・I', '量産型GODAI'], yamata: ['ヤマタノオロチ'],
+});
+const advMysteryPortraits = new Set(['kagekagami', 'kagejingu', 'hir_sokolov_shadow', 'cap01']);
+function advSpeakerDrawOrder(actors, cut) {
+    if (actors.length < 2 || !cut.speaker || !cut.text?.trim()) return actors;
+    const canonical = name => advSpeakerKey(advSpeakerStyle(name.trim()).name);
+    const names = new Set([cut.speaker, ...cut.speaker.split(/[・、]/)].filter(x => x.trim()).map(canonical));
+    const mystery = /^[?？]+$/.test(cut.speaker.trim());
+    const speaking = actor => {
+        const id = actor.key.replace(/\.webp$/, '');
+        if (mystery) return advMysteryPortraits.has(id);
+        const base = advVariants[id] ?? id;
+        return (advCharacterSpeakers[base] ?? []).some(name => names.has(canonical(name)));
+    };
+    // Stable partition: listeners first, speakers last. Never change positions/animation slots.
+    const front = actors.filter(speaking);
+    return front.length && front.length < actors.length ? [...actors.filter(actor => !speaking(actor)), ...front] : actors;
+}
+
 class ADVManager {
     constructor({ routeId, audio = true } = {}) {
         this.routeId = routeId;
@@ -421,16 +445,21 @@ class ADVManager {
         const gameHeight = Math.max(126, cssHeight - gameY - 40);
         const gameWidth = Math.min(cssWidth * .96, 1120, gameHeight * 2.1);
         const gameX = (cssWidth - gameWidth) / 2;
-        const padding = Math.min(30, Math.round(gameWidth * .045));
+        const wide = gameWidth > 650;
+        const compact = gameHeight < 350;
+        const padding = Math.min(28, Math.max(12, Math.round(gameWidth * .044)));
         const dialogueWidth = gameWidth;
         const dialogueX = gameX;
-       
+
         const safeText = currentMsg.text || '';
-        ctx.font = gameWidth > 650 ? '19px sans-serif' : '16px sans-serif';
-        // Reserve the speaker row even for narration and empty cuts.
-        const rows = Math.max(1, Math.min(4, Math.floor((gameHeight * 0.34 - 56) / 24)));
-        const lineHeight = gameWidth > 650 ? 29 : 25;
-        const dialogueHeight = 56 + rows * lineHeight;
+        const textFont = wide ? 19 : 16;
+        const lineHeight = wide ? 26 : 23;
+        const headerHeight = 38;
+        // Compact fixed-height panel so portraits/background never jump as the text changes.
+        // Short viewports paginate instead of squeezing the type or clipping it.
+        const rows = gameHeight < 235 ? 1 : compact || wide ? 2 : 3;
+        const dialogueHeight = headerHeight + rows * lineHeight + 9;
+        ctx.font = `${textFont}px sans-serif`;
         const wrapWidth = dialogueWidth - padding * 2;
         if (!this.layout || this.layout.width !== wrapWidth || this.layout.text !== safeText || this.layout.rows !== rows) {
             const lines = this.dialogueLines(safeText, wrapWidth, ctx);
@@ -442,7 +471,10 @@ class ADVManager {
         const pageLines = this.layout.lines.slice(this.page * rows, (this.page + 1) * rows);
         this.pageLength = pageLines.join('').length;
         const dialogueY = gameY + gameHeight - dialogueHeight; 
-        const visualAreaHeight = gameHeight - dialogueHeight; 
+        const visualAreaHeight = gameHeight - dialogueHeight;
+        // Retain the approved on-screen sprite size and spacing when the dialogue panel shrinks.
+        const previousRows = Math.max(1, Math.min(4, Math.floor((gameHeight * .34 - 56) / 24)));
+        const portraitAreaHeight = Math.min(visualAreaHeight, gameHeight - (56 + previousRows * (wide ? 29 : 25))); 
 
         let currentPlace = '';
         let currentTime = '';
@@ -575,11 +607,12 @@ class ADVManager {
         }
         ctx.globalAlpha = charAlpha; 
 
-        const charsToDraw = this.dialogueLayouts?.[this.index] ?? advPortraitActors(currentMsg, this.routeId ?? window.selectedCharId);
+        const actors = this.dialogueLayouts?.[this.index] ?? advPortraitActors(currentMsg, this.routeId ?? window.selectedCharId);
+        const charsToDraw = advSpeakerDrawOrder(actors, currentMsg);
         const column = { left: 0, center: 1, right: 2 };
         // Portraits may overlap like a visual novel; keep stable, evenly spaced anchors.
-        const density = advPixelsPerCm(gameWidth, visualAreaHeight, this.portraitZoom ?? 1.3);
-        const offset = Math.min(gameWidth * .24, visualAreaHeight * .4);
+        const density = advPixelsPerCm(gameWidth, portraitAreaHeight, this.portraitZoom ?? 1.3);
+        const offset = Math.min(gameWidth * .24, portraitAreaHeight * .4);
         const anchors = [.5 - offset/gameWidth, .50, .5 + offset/gameWidth];
         ctx.save();
         ctx.beginPath();
@@ -633,52 +666,63 @@ class ADVManager {
         ctx.globalAlpha = 1.0; 
 
         {
+            const { name: speakerName, ruby: speakerRuby, color: accent } = advSpeakerStyle(currentMsg.speaker || '');
+            const hasDialogue = Boolean(currentMsg.speaker || safeText.trim());
             const panel = ctx.createLinearGradient(0, dialogueY, 0, dialogueY + dialogueHeight);
-            panel.addColorStop(0, '#122038');
-            panel.addColorStop(1, '#080f1e');
+            panel.addColorStop(0, hasDialogue ? '#142233' : '#111b29');
+            panel.addColorStop(1, '#090e17');
             ctx.fillStyle = panel;
             ctx.fillRect(dialogueX, dialogueY, dialogueWidth, dialogueHeight);
-            const accent = advSpeakerStyle(currentMsg.speaker || '').color;
-            ctx.fillStyle = '#435977';
+            // Single crisp separator, small speaker-color rail, subtle header divider.
+            ctx.fillStyle = '#527087';
             ctx.fillRect(dialogueX, dialogueY, dialogueWidth, 1);
-            ctx.fillStyle = accent;
-            ctx.fillRect(dialogueX, dialogueY, Math.min(140, dialogueWidth * .32), 3);
-
+            if (hasDialogue) {
+                ctx.fillStyle = accent;
+                ctx.fillRect(dialogueX + 1, dialogueY + 9, 3, dialogueHeight - 18);
+                ctx.fillStyle = '#263b4d';
+                ctx.fillRect(dialogueX + padding, dialogueY + headerHeight - 1, dialogueWidth - padding * 2, 1);
+            }
             if (currentMsg.speaker && !isWaiting) {
-                const { name: speakerName, ruby: speakerRuby, color: nameColor } = advSpeakerStyle(currentMsg.speaker);
-
-                ctx.fillStyle = nameColor;
-                ctx.fillStyle = 'color-mix(in srgb, ' + nameColor + ' 66%, white)';
-                if (speakerRuby !== "") {
-                    ctx.font = '10px "Segoe UI", sans-serif';
-                    ctx.fillText(speakerRuby, dialogueX + padding, dialogueY + 16);
-                }
-                ctx.font = 'bold 18px "Segoe UI", sans-serif';
-                ctx.fillText(speakerName, dialogueX + padding, dialogueY + 36);
+                ctx.fillStyle = '#a5b9c9';
+                ctx.font = '10px sans-serif';
+                if (speakerRuby) ctx.fillText(speakerRuby, dialogueX + padding, dialogueY + 12, Math.max(40, dialogueWidth - padding * 2 - 62));
+                ctx.fillStyle = '#f0f7ff';
+                ctx.font = `600 ${wide ? 18 : 17}px sans-serif`;
+                ctx.fillText(speakerName, dialogueX + padding, dialogueY + (speakerRuby ? headerHeight - 8 : headerHeight - 9),
+                    Math.max(40, dialogueWidth - padding * 2 - 62));
             }
 
-            ctx.fillStyle = '#fff';
-            ctx.font = gameWidth > 650 ? '19px sans-serif' : '16px sans-serif';
-           
+            ctx.fillStyle = '#f5f8fc';
+            ctx.font = `${textFont}px sans-serif`;
             if (!isWaiting) {
                 if (!still) this.pageFrames++;
                 ctx.save();
                 ctx.beginPath();
-                ctx.rect(dialogueX + 5, dialogueY + 40, dialogueWidth - 10, Math.max(1, dialogueHeight - 41));
+                ctx.rect(dialogueX + padding, dialogueY + headerHeight + 1, dialogueWidth - padding * 2, dialogueHeight - headerHeight - 2);
                 ctx.clip();
-                pageLines.forEach((line, i) => ctx.fillText(line, dialogueX + padding, dialogueY + 60 + i * lineHeight));
+                pageLines.forEach((line, i) => ctx.fillText(line, dialogueX + padding, dialogueY + headerHeight + textFont + 2 + i * lineHeight));
                 ctx.restore();
 
+                const right = dialogueX + dialogueWidth - padding;
+                const indicatorY = dialogueY + headerHeight - 12;
                 if (this.pageCount > 1) {
                     ctx.save();
                     ctx.textAlign = 'right';
-                    ctx.font = '12px sans-serif';
-                    ctx.fillText((this.page + 1) + '/' + this.pageCount, dialogueX + dialogueWidth - 42, dialogueY + 23);
+                    ctx.font = '12px monospace';
+                    ctx.fillStyle = '#9fb8cc';
+                    ctx.fillText((this.page + 1) + ' / ' + this.pageCount, right - 24, indicatorY + 1);
                     ctx.restore();
                 }
                 if (exitFrames ? currentMsg.advanceMode === 'manual' || (!this.autoPlay && currentMsg.advanceMode !== 'auto') : backgroundOnly ? !this.autoPlay || currentMsg.advanceMode === 'manual' : !currentMsg.visualFrames && currentMsg.advanceMode !== 'auto' && (!this.autoPlay || currentMsg.advanceMode === 'manual')) {
-                    ctx.fillStyle = (Math.floor(Date.now() / 500) % 2 === 0) ? '#fff' : 'transparent';
-                    ctx.fillText('▼', dialogueX + dialogueWidth - 35, dialogueY + 23);
+                    ctx.strokeStyle = '#78e3e6';
+                    ctx.lineWidth = 1.8;
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(right - 13, indicatorY - 5);
+                    ctx.lineTo(right - 7, indicatorY + 1);
+                    ctx.lineTo(right - 1, indicatorY - 5);
+                    ctx.stroke();
+                    ctx.lineCap = 'butt';
                 }
             }
         }
@@ -808,18 +852,27 @@ class ADVManager {
 
     drawCyberMargin(ctx, cssWidth, cssHeight, gameX, gameY, gameWidth, gameHeight, placeText, timeText, visualAreaHeight, dialogueHeight, isTransparent) {
         if (!isTransparent) {
-            ctx.fillStyle = '#070d17';
+            const shell = ctx.createLinearGradient(0, 0, 0, cssHeight);
+            shell.addColorStop(0, '#101c2b');
+            shell.addColorStop(.5, '#080e18');
+            shell.addColorStop(1, '#050a13');
+            ctx.fillStyle = shell;
             ctx.fillRect(0, 0, cssWidth, cssHeight);
         }
         ctx.save();
-        ctx.strokeStyle = '#344968';
+        ctx.strokeStyle = '#4d6379';
         ctx.lineWidth = 1;
-        ctx.strokeRect(gameX, gameY, gameWidth, gameHeight);
-        ctx.fillStyle = '#9cb6d2';
-        ctx.font = '12px monospace';
-        ctx.textAlign = 'left';
-        ctx.fillText([placeText,timeText].filter(Boolean).join('   /   '),
-            gameX + 5, gameY + gameHeight + 24, Math.max(1,gameWidth - 90));
+        ctx.strokeRect(gameX - .5, gameY - .5, gameWidth + 1, gameHeight + 1);
+        const status = [placeText,timeText].filter(Boolean).join('  /  ');
+        if (status) {
+            const y = gameY + gameHeight + 22;
+            ctx.fillStyle = '#75d7db';
+            ctx.fillRect(gameX + 6, y - 9, 3, 10);
+            ctx.fillStyle = '#b6cadb';
+            ctx.font = '12px monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText(status, gameX + 16, y, Math.max(1,gameWidth - 103));
+        }
         ctx.restore();
     }
 
