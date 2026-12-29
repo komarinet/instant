@@ -1,4 +1,4 @@
-const VER_SCENARIO_HIRAGI = "0.3.0";
+const VER_SCENARIO_HIRAGI = "0.3.1";
 
 scenarios.hiragi = (() => {
     const witch = 'hiragi01.webp';
@@ -40,6 +40,7 @@ scenarios.hiragi = (() => {
             { bg: "hir_cabin_blast.webp", place: "Cabin", effect: "shake", effectFrames: 36, sound: "smallb", visualFrames: 36 },
             { bg: "breakplane.webp", character: pilot, spriteIndex: 4, speaker: "猪狩 俊基", text: "・・・嘘だろ！？　千華！　千華ァ！！", place: "Airport" },
             { speaker: "柊 千華", text: "・・・『私は　そこに　いなかった』", bg: "hir_cabin_blast.webp", place: "Cabin", sound: "hir_tick", effect: "pulse", effectFrames: 54 },
+            { bg: "hir_cabin_blast.webp", maskBg: "hir_cabin_blast_empty.webp", effect: "stripeFade", effectFrames: 72, visualFrames: 72, sound: "hir_tock" },
             { bg: "bluesky.webp", flyby: true, place: "Airport Sky", effect: "flashWhite", effectFrames: 40, visualFrames: 40, sound: "hir_whoosh", bgm: "stage_hiragi" },
             { bg: "bluesky.webp", character: witch, spriteIndex: 5, speaker: "柊 千華", text: "あーもう！　誰よ！？　\n私を殺そうとしたのは！" },
             { bg: "bluesky.webp", character: witch, spriteIndex: 8, missileTurn: false, speaker: "柊 千華", text: "軍用ミサイルね。北北東、距離200か" },

@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.55";
+const VER_ADV = "0.4.56";
 
 // Pixels measured on the transparent full-length portraits.
 const advCast = Object.freeze({
@@ -107,7 +107,7 @@ function advSpeakerStyle(name) {
 
 const advEffectDurations = Object.freeze({
     shake: 30, slideOutLeft: 40, fadeIn: 60, whiteout: 50,
-    blackout: 36, fadeFromBlack: 42, flashRed: 20, flashWhite: 20, pulse: 90
+    blackout: 36, fadeFromBlack: 42, flashRed: 20, flashWhite: 20, pulse: 90, stripeFade: 72
 });
 
 const advPortraitSuffixes = ['', '2', '3'];
@@ -130,6 +130,15 @@ function advStripeOrder(cutIndex, suffix) {
         [order[i], order[j]] = [order[j], order[i]];
     }
     return order;
+}
+
+// Delay each stripe slightly, then fade it rather than erasing it in one step.
+function advStripeFadeOpacity(progress, rank, count) {
+    if (progress <= 0) return 0;
+    if (progress >= 1) return 1;
+    const start = 0.72 * rank / Math.max(1, count - 1);
+    const t = Math.max(0, Math.min(1, (progress - start) / 0.28));
+    return t * t * (3 - 2 * t);
 }
 
 function advClipStripes(ctx, x, y, width, height, order, gone) {
@@ -158,7 +167,7 @@ function advPortraitExitFrames(cut) {
 
 function advEffectFrames(cut) {
     const base = cut.effectFrames ?? (Math.max(advEffectDurations[cut.effect] ?? 0,
-        cut.maskBg ? cut.maskDelay ?? 90 : 0, cut.flyby ? 40 : 0,
+        cut.maskBg ? cut.maskDelay ?? (cut.effect === 'stripeFade' ? 72 : 90) : 0, cut.flyby ? 40 : 0,
         cut.missileTurn ? 85 : 0, cut.visualFrames ?? 0) || 60);
     return Math.max(base, advPortraitExitFrames(cut));
 }
@@ -476,7 +485,7 @@ class ADVManager {
         if (this.assets[currentMsg.maskBg] && this.assets[currentMsg.bg]) {
             const topBg = this.assets[currentMsg.bg]; 
             const bottomBg = this.assets[currentMsg.maskBg]; 
-            const delay = currentMsg.effectFrames ?? currentMsg.maskDelay ?? 90;
+            const delay = currentMsg.effectFrames ?? currentMsg.maskDelay ?? (currentMsg.effect === 'stripeFade' ? 72 : 90);
 
             if (topBg && bottomBg) {
                 const bgRatio = topBg.width / topBg.height;
@@ -503,9 +512,26 @@ class ADVManager {
                 const maxRadius = Math.max(gameWidth, gameHeight) * 1.5;
                
                 mCtx.globalCompositeOperation = 'destination-out';
-                mCtx.beginPath();
-                mCtx.arc(gameX + gameWidth / 2, gameY + visualAreaHeight / 2, maxRadius * progress, 0, Math.PI * 2);
-                mCtx.fill();
+                if (currentMsg.effect === 'stripeFade') {
+                    // Dissolve a complete illustration in staggered horizontal bands.
+                    // The underlying match-cut image stays visible and stationary.
+                    const order = advStripeOrder(this.index, 4);
+                    for (let rank = 0; rank < order.length; rank++) {
+                        const alpha = advStripeFadeOpacity(progress, rank, order.length);
+                        if (alpha <= 0) continue;
+                        mCtx.globalAlpha = alpha;
+                        // Round shared edges in device pixels to prevent seams.
+                        const top = Math.round((drawY + shakeY + drawH * order[rank] / order.length) * dpr) / dpr;
+                        const bottom = Math.round((drawY + shakeY + drawH * (order[rank] + 1) / order.length) * dpr) / dpr;
+                        mCtx.fillRect(drawX + shakeX, top, drawW, bottom - top);
+                    }
+                    mCtx.globalAlpha = 1;
+                } else {
+                    // Preserve the existing circular mask transition.
+                    mCtx.beginPath();
+                    mCtx.arc(gameX + gameWidth / 2, gameY + visualAreaHeight / 2, maxRadius * progress, 0, Math.PI * 2);
+                    mCtx.fill();
+                }
                 mCtx.globalCompositeOperation = 'source-over';
 
                 ctx.drawImage(maskCanvas, 0, 0, maskCanvas.width / dpr, maskCanvas.height / dpr);
@@ -753,7 +779,7 @@ class ADVManager {
                 // Legacy visualFrames describes the animation, never permission to leave the image.
                 const end = Math.max(currentMsg.visualFrames ?? 0, currentMsg.effectFrames ?? 0,
                     effect ? duration * (flashBack ? 2 : 1) : 0,
-                    currentMsg.maskBg ? currentMsg.maskDelay ?? 90 : 0,
+                    currentMsg.maskBg ? currentMsg.maskDelay ?? (effect === 'stripeFade' ? 72 : 90) : 0,
                     currentMsg.flyby ? 40 : 0, currentMsg.missileTurn ? 85 : 0) + (currentMsg.delay ?? 0);
                 if (this.autoPlay && currentMsg.advanceMode !== 'manual' && frame >= end
                     && ++this.autoFrames >= 120) this.next();

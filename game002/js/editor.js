@@ -19,16 +19,16 @@ const fieldNames = {
     characterExit: '主立ち絵の退場方法', characterExit2: '副立ち絵の退場方法', characterExit3: '第3立ち絵の退場方法',
     characterExitFrames: '主立ち絵の退場時間', characterExitFrames2: '副立ち絵の退場時間', characterExitFrames3: '第3立ち絵の退場時間',
     itemScale: 'アイテムの大きさ（%）', itemFrame: 'アイテムの枠', effect: '演出',
-    effectFrames: '演出の長さ（フレーム）', effectStrength: '演出の強さ（%）', maskBg: '円形切替の次の背景',
+    effectFrames: '演出の長さ（フレーム）', effectStrength: '演出の強さ（%）', maskBg: '背景の切替先',
     advanceMode: 'コマ送り', sound: '効果音', se: '振動・ビープ音', bgm: 'BGM',
     flyby: '柊の飛び去り', missileTurn: 'ミサイル反転',
-    place: '場所表示', time: '時刻表示', delay: '表示までの待ち時間', maskDelay: '円形切替の長さ',
+    place: '場所表示', time: '時刻表示', delay: '表示までの待ち時間', maskDelay: '背景切替の長さ',
     visualFrames: '自動送りの時間', isRight: '本編の左右指定'
 };
 const effectNames = {
     shake: '画面を揺らす', fadeIn: '立ち絵をフェードイン', slideOutLeft: '立ち絵が左へはける',
     whiteout: '白転', blackout: '暗転', fadeFromBlack: '暗転明け',
-    flashRed: '赤フラッシュ', flashWhite: '白フラッシュ', pulse: 'ゆっくり点滅'
+    flashRed: '赤フラッシュ', flashWhite: '白フラッシュ', pulse: 'ゆっくり点滅', stripeFade: '背景のストライプフェード'
 };
 const positions = { left: '左', center: '中央', right: '右' };
 const itemNames = {
@@ -114,7 +114,7 @@ choices.maskBg = new Set([...backgrounds].filter(key => key !== 'red'));
 choices.character = choices.character2 = choices.character3 = portraits;
 choices.characterPosition3 = choices.characterPosition2;
 addChoices($('bg'), backgrounds, '背景なし', { red: '赤画面' });
-addChoices($('maskBg'), choices.maskBg, '円形切替なし');
+addChoices($('maskBg'), choices.maskBg, '背景切替なし');
 addChoices($('item'), items, '表示しない', itemNames);
 addChoices($('itemPosition'), choices.itemPosition, '中央（既定）', positions);
 addChoices($('effect'), choices.effect, '演出なし', effectNames);
