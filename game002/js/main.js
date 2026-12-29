@@ -67,6 +67,7 @@ let gameLoopId;
 let backgroundReady;
 let stageRequest = 0;
 let stageGuideSeen = false;
+let stageGuideContinuation = null;
 
 let lastFrameTime = performance.now();
 const TARGET_FPS = 60;
@@ -216,18 +217,66 @@ window.startGame = async function(stageNum) {
     executeStart(stageNum);
 };
 
+function showStageGuide(continuation) {
+    stageGuideContinuation = continuation;
+    gameState = 'STAGE_GUIDE';
+    document.getElementById('stage-guide-bomb').hidden = !['igari', 'mamoru', 'hiragi'].includes(selectedCharId);
+    window.changeScreen('stage-guide-screen');
+    document.getElementById('stage-guide-start').focus();
+}
+
+function enterStagePlay() {
+    gameState = 'STG_PLAY';
+    soundManager.playBGM(`stage_${stgManager.stgId}`);
+    void prepareStage(selectedCharId, currentStage + 1);
+}
+
 function beginStageCombat() {
-    const skip = document.getElementById('skip-btn');
-    skip.classList.add('hidden');
+    document.getElementById('skip-btn').classList.add('hidden');
     if (currentStage === 1 && !stageGuideSeen) {
-        gameState = 'STAGE_GUIDE';
-        document.getElementById('stage-guide-bomb').hidden = !['igari', 'mamoru', 'hiragi'].includes(selectedCharId);
-        window.changeScreen('stage-guide-screen');
-        document.getElementById('stage-guide-start').focus();
+        showStageGuide(beginStageCombat);
+        return;
+    }
+    if (stgManager?.introFlightComplete) {
+        stgManager.player.isEntering = false;
+        enterStagePlay();
         return;
     }
     gameState = 'STAGE_START_TEXT';
     transitionTimer = 90;
+}
+
+function startPreStageDialogue(stageData) {
+    gameState = 'PRE_STG_DIALOGUE';
+    document.getElementById('skip-btn')?.classList.remove('hidden');
+    advManager.start(stageData.pre_stg || [], beginStageCombat);
+}
+
+// Use the live stage renderer while holding the gameplay clock, enemies,
+// shooting and input. Only the scenic camera advances during this prelude.
+function startStageFlightIntro(stageData) {
+    stgManager.introFlightTotal = Math.max(1, Math.round(stageData.flightIntroFrames));
+    stgManager.introTravelFrames = 0;
+    stgManager.player.isEntering = false;
+    gameState = 'STG_FLIGHT_INTRO';
+    document.getElementById('skip-btn')?.classList.add('hidden');
+    soundManager.playBGM(`stage_${stgManager.stgId}`);
+}
+
+function handleStageFlightIntro() {
+    const stg = stgManager;
+    const w = canvas.width / dpr, h = canvas.height / dpr;
+    const t = stg.introTravelFrames / stg.introFlightTotal;
+    stg.player.x = w / 2;
+    stg.player.y = h * .80 - Math.min(h * .075, 45) * Math.sin(Math.PI * t);
+    stg.draw(ctx, false);
+    stg.introTravelFrames++;
+    if (stg.introTravelFrames >= stg.introFlightTotal) {
+        stg.player.x = w / 2;
+        stg.player.y = h * .80;
+        stg.introFlightComplete = true;
+        startPreStageDialogue(getGlobal('scenarios', {})[selectedCharId][currentStage]);
+    }
 }
 
 function init() {
@@ -266,8 +315,10 @@ function init() {
     });
     document.getElementById('stage-guide-start').addEventListener('click', () => {
         stageGuideSeen = true;
-        beginStageCombat();
+        const resume = stageGuideContinuation || beginStageCombat;
+        stageGuideContinuation = null;
         window.changeScreen('');
+        resume();
     });
 }
 
@@ -321,27 +372,29 @@ function executeStart(stageNum) {
             return;
         }
 
-        gameState = 'ADV';
-        advManager.start(charScenario['opening'], () => { 
-            const stgId = charScenario[currentStage].stgId || 'kagami';
-            stgManager = new STGManager(canvas, charData, stgId);
-            
+        const stageData = charScenario[currentStage];
+        const startOpening = () => {
             gameState = 'ADV';
-            advManager.start(charScenario['kagami_arrival'] || [], () => {
-                
+            window.changeScreen('');
+            advManager.start(charScenario['opening'], () => {
+                const stgId = stageData.stgId || 'kagami';
+                stgManager = new STGManager(canvas, charData, stgId);
+                if (stageData.flightIntroFrames > 0) {
+                    startStageFlightIntro(stageData);
+                    return;
+                }
                 gameState = 'ADV';
-                advManager.start(charScenario[currentStage].adv || [], () => {
-                    
-                    gameState = 'PRE_STG_DIALOGUE';
-                    advManager.start(charScenario[currentStage].pre_stg || [], () => {
-                        beginStageCombat();
-                    });
+                advManager.start(charScenario['kagami_arrival'] || [], () => {
+                    gameState = 'ADV';
+                    advManager.start(stageData.adv || [], () => startPreStageDialogue(stageData));
                 });
             });
-        });
-        cancelAnimationFrame(gameLoopId);
-        lastFrameTime = performance.now();
-        loop();
+            cancelAnimationFrame(gameLoopId);
+            lastFrameTime = performance.now();
+            loop();
+        };
+        if (stageData.flightIntroFrames > 0 && !stageGuideSeen) showStageGuide(startOpening);
+        else startOpening();
 
     } else {
         const stageData = charScenario[currentStage];
@@ -455,10 +508,7 @@ function handleStageStartText() {
 function handleStgEnter() {
     stgManager.draw(ctx);
     if (stgManager.updateEntrance()) {
-        gameState = 'STG_PLAY';
-        const bgmKey = `stage_${stgManager.stgId}`;
-        soundManager.playBGM(bgmKey);
-        void prepareStage(selectedCharId, currentStage + 1);
+        enterStagePlay();
     }
 }
 
@@ -607,7 +657,16 @@ function loop(timestamp) {
             advManager.draw(ctx, canvas, false); 
             break;
             
+        case 'STG_FLIGHT_INTRO':
+            handleStageFlightIntro();
+            break;
+
         case 'PRE_STG_DIALOGUE':
+            if (stgManager?.introFlightComplete) {
+                advManager.draw(ctx, canvas, false);
+                break;
+            }
+            // Other routes retain their existing transparent battle dialogue.
         case 'MID_STG_ADV':
             stgManager.draw(ctx);
             advManager.draw(ctx, canvas, true); 

@@ -11,7 +11,7 @@ const partNames = {
     event_adv: 'ステージ内イベント', loss_adv: '敗北時', ending: 'エンディング'
 };
 const fieldNames = {
-    speaker: '話者', text: '台詞', bg: '背景', cloudSprite: '流れる雲', cloudReverse: '雲の流れを反転', flightSprite: '飛行立ち絵', character: '主立ち絵',
+    speaker: '話者', text: '台詞', bg: '背景', cloudSprite: '流れる雲', cloudReverse: '雲の流れを反転', cloudPlateStill: '背景を固定し雲だけ動かす', flightSprite: '飛行立ち絵', character: '主立ち絵',
     characterPosition: '主立ち位置', spriteIndex: '主表情',
     character2: '副立ち絵', characterPosition2: '副立ち位置', spriteIndex2: '副表情',
     character3: '第3立ち絵', characterPosition3: '第3立ち位置', spriteIndex3: '第3表情', item: 'アイテム', itemPosition: 'アイテムの位置',
@@ -28,7 +28,7 @@ const fieldNames = {
 const effectNames = {
     shake: '画面を揺らす', fadeIn: '立ち絵をフェードイン', slideOutLeft: '立ち絵が左へはける',
     whiteout: '白転', blackout: '暗転', fadeFromBlack: '暗転明け',
-    flashRed: '赤フラッシュ', flashWhite: '白フラッシュ', pulse: 'ゆっくり点滅', stripeFade: '背景のストライプフェード', magicCutin: '柊・口元アップと魔法光', flightExitRight: '飛行立ち絵が右へ飛び去る', flightApproach: '飛行立ち絵が手前へ急接近', flightRecede: '飛行立ち絵が奥へ飛び去る'
+    flashRed: '赤フラッシュ', flashWhite: '白フラッシュ', pulse: 'ゆっくり点滅', stripeFade: '背景のストライプフェード', magicCutin: '柊・口元アップと魔法光', flightExitRight: '飛行立ち絵が右へ飛び去る', flightApproach: '飛行立ち絵が手前へ急接近', flightRecede: '飛行立ち絵が奥へ飛び去る', missilePass: 'ミサイルが至近を通過'
 };
 const positions = { left: '左', center: '中央', right: '右' };
 const itemNames = {
@@ -44,7 +44,7 @@ const items = new Set();
 const flightSprites = new Set();
 const cloudSprites = new Set();
 const selectFields = ['bg', 'cloudSprite', 'flightSprite', 'item', 'itemPosition', 'effect', 'maskBg', 'advanceMode', 'bgm', 'sound', 'se'];
-const checkFields = ['itemFrame', 'flyby', 'missileTurn', 'magicGlow', 'cloudReverse'];
+const checkFields = ['itemFrame', 'flyby', 'missileTurn', 'magicGlow', 'cloudReverse', 'cloudPlateStill'];
 const numericFields = ['itemScale', 'effectFrames', 'effectStrength'];
 const ranges = { itemScale: [25, 150], effectFrames: [6, 900], effectStrength: [0, 100], delay: [0, 3600],
     maskDelay: [1, 3600], visualFrames: [1, 3600] };
@@ -377,7 +377,7 @@ async function preview(mode = 'still') {
     const token = requestId;
     const play = mode !== 'still';
     const display = new ADVManager({ routeId: playlist.routeId, audio: play && $('audio').checked });
-    display.holdCut = mode === 'single' && (advPortraitExitFrames(edits[selected]) > 0 || ['flightExitRight', 'flightApproach', 'flightRecede'].includes(edits[selected].effect));
+    display.holdCut = mode === 'single' && (advPortraitExitFrames(edits[selected]) > 0 || ['flightExitRight', 'flightApproach', 'flightRecede', 'missilePass'].includes(edits[selected].effect));
     display.setAutoPlay(mode === 'sequence' && $('preview-auto').checked);
     display.assets = thumbnails.assets;
     display.imageRequests = thumbnails.imageRequests;
@@ -394,7 +394,7 @@ async function preview(mode = 'still') {
     const relevant = mode === 'sequence' ? edits.slice(selected) : [edits[selected]];
     const assets = relevant.flatMap(cut => [
         cut.bg, cut.maskBg, cut.character, cut.character2, cut.character3, cut.item, cut.flightSprite, cut.cloudSprite,
-        cut.flyby && 'hiragi_jiki.webp', cut.missileTurn && 'hir_enemy_missile.webp'
+        cut.flyby && 'hiragi_jiki.webp', (cut.missileTurn || cut.effect === 'missilePass') && 'hir_enemy_missile.webp'
     ]).filter(name => name && name !== 'red');
     const layouts = advDialogueLayouts(edits, playlist.routeId);
     for (const actors of layouts.slice(selected, selected + relevant.length)) {

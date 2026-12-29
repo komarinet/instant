@@ -266,8 +266,8 @@
         }
     }
 
-    function drawCityFallback(stg, ctx, w, h) {
-        const view = viewAt(stg.stageTimer);
+    function drawCityFallback(stg, ctx, w, h, cameraTimer = stg.stageTimer) {
+        const view = viewAt(cameraTimer);
         const project = projection(view, w, h);
         const assets = stg.advManager?.assets;
         const floors = [], faces = [];

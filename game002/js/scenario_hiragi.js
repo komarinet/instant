@@ -1,4 +1,4 @@
-const VER_SCENARIO_HIRAGI = "0.3.5";
+const VER_SCENARIO_HIRAGI = "0.3.6";
 
 scenarios.hiragi = (() => {
     const witch = 'hiragi01.webp';
@@ -55,16 +55,16 @@ scenarios.hiragi = (() => {
         ],
         1: {
             stgId: 'hiragi_city',
-            adv: [
-                { bg: flight, place: 'Airport Sky', speaker: '柊', text: 'また誰か、私の命を狙ってるのね。' },
-                { ...witchLine(sky, 13, '『あなたの主人を教えなさい』'), missileTurn: true, sound: 'hir_whoosh' }
-            ],
+            flightIntroFrames: 180,
             pre_stg: [
-                { bg: control, character: shadow, place: 'Unknown', speaker: '？？？', text: 'お、おい。ミサイルが反転してきやがったぞ！', bgm: 'dark' },
-                { bg: control, character: shadow, item: receiver, speaker: 'AI', text: 'ミサイルへの命令が書き換えられたようです。そちらへ向かっています。' },
-                { bg: control, character: shadow, speaker: '？？？', text: '見りゃわかる！　撃退してくれ！' },
-                { bg: control, item: receiver, speaker: 'AI', text: '了解しました。迎撃を開始します。' },
-                { bg: flight, place: 'Airport Sky', visualFrames: 34 }
+                { bg: 'hir_harbor_sky.webp', cloudSprite: 'hir_cloud_wisp.webp', cloudPlateStill: true, flightSprite: 'hir_flight_scout.webp', place: 'Harbor Sky', speaker: '柊', text: 'この辺りのはずよねぇ' },
+                { bg: control, character: shadow, place: 'Control Room', speaker: '？？？', text: 'おい、どういうことだ！\n魔女がやってきたじゃねぇか！', bgm: 'dark' },
+                { bg: control, character: shadow, item: receiver, speaker: 'AI', text: '飛ばしたミサイルの欠片を\n魔法で解析されたようで' },
+                { bg: control, character: shadow, speaker: '？？？', text: 'げ、撃退はできるんだろうな？' },
+                { bg: control, item: receiver, speaker: 'AI', text: 'もちろんです。\n迎撃を開始します' },
+                { bg: 'hir_harbor_sky.webp', cloudSprite: 'hir_cloud_wisp.webp', cloudPlateStill: true, flightSprite: 'hir_flight_front_00.webp', place: 'Harbor Sky', effect: 'missilePass', effectFrames: 40, advanceMode: 'auto', sound: 'hir_whoosh', bgm: 'stop' },
+                { bg: 'hir_harbor_sky.webp', cloudSprite: 'hir_cloud_wisp.webp', cloudPlateStill: true, flightSprite: 'hir_flight_front_00.webp', place: 'Harbor Sky', speaker: '柊', text: 'うわっ、ミサイル！？' },
+                { bg: 'hir_harbor_sky.webp', cloudSprite: 'hir_cloud_wisp.webp', cloudPlateStill: true, flightSprite: 'hir_flight_front_02.webp', place: 'Harbor Sky', speaker: '柊', text: '・・・どうやら、当たりみたいね。\n行くわよ！' }
             ],
             mid_stg: [
                 { bg: control, character: shadow, place: 'Control Room', speaker: '？？？', text: 'おい、ここまで来ちまったじゃねぇか！', bgm: 'dark' },

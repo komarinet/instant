@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.63";
+const VER_ADV = "0.4.64";
 
 // Pixels measured on the transparent full-length portraits.
 const advCast = Object.freeze({
@@ -107,7 +107,7 @@ function advSpeakerStyle(name) {
 
 const advEffectDurations = Object.freeze({
     shake: 30, slideOutLeft: 40, fadeIn: 60, whiteout: 50,
-    blackout: 36, fadeFromBlack: 42, flashRed: 20, flashWhite: 20, pulse: 90, stripeFade: 72, magicCutin: 72, flightExitRight: 42, flightApproach: 38, flightRecede: 84
+    blackout: 36, fadeFromBlack: 42, flashRed: 20, flashWhite: 20, pulse: 90, stripeFade: 72, magicCutin: 72, flightExitRight: 42, flightApproach: 38, flightRecede: 84, missilePass: 40
 });
 
 // The Hiragi incantation uses a crop of the actual event CG, preserving the face
@@ -230,6 +230,38 @@ function advFlightBounds(img, x, y, w, h, frame, duration, exiting, still) {
         y: top + bob - h * .11 * ease,
         width, height, gone: t >= 1
     };
+}
+
+// A near miss on the right flank. The missile artwork points DOWN in
+// its source image, hence the rotation offset. Keep it behind the witch.
+function advDrawMissilePass(ctx, img, x, y, w, h, frame, duration) {
+    if (!img || !img.naturalWidth) return;
+    const t = Math.max(0, Math.min(1, frame / Math.max(1, duration)));
+    const flank = Math.min(w * .33, h * .35);
+    const sweep = Math.min(w * .10, h * .12);
+    const px = x + w / 2 + flank + sweep * (2 * t - 1);
+    const py = y + h * (1.20 - 1.45 * t);
+    const len = Math.min(126, Math.max(52, h * .22)) * (.70 + .50 * Math.sin(Math.PI * t));
+    const width = len * img.width / img.height;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    ctx.translate(px, py);
+    ctx.rotate(Math.atan2(-1.45 * h, 2 * sweep) - Math.PI / 2);
+    const trail = ctx.createLinearGradient(0, -len * .5, 0, -len * 1.65);
+    trail.addColorStop(0, 'rgba(255,252,221,.92)');
+    trail.addColorStop(.23, 'rgba(255,183,91,.65)');
+    trail.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = trail;
+    ctx.beginPath();
+    ctx.moveTo(-width * .26, -len * .43);
+    ctx.lineTo(0, -len * 1.65);
+    ctx.lineTo(width * .26, -len * .43);
+    ctx.closePath();
+    ctx.fill();
+    ctx.drawImage(img, -width / 2, -len / 2, width, len);
+    ctx.restore();
 }
 
 function advDrawFlightActor(ctx, img, x, y, w, h, frame, duration, exiting, still) {
@@ -652,7 +684,7 @@ class ADVManager {
         const cut = this.currentScenario[this.index];
         // Keep the two camera-pass shots intact even if the player taps during
         // the automatic action. The game's separate skip action is unchanged.
-        if (advFlightPassEffects.has(cut?.effect) && cut.advanceMode === 'auto' &&
+        if ((advFlightPassEffects.has(cut?.effect) || cut?.effect === 'missilePass') && cut.advanceMode === 'auto' &&
             this.visualTimer < advEffectFrames(cut) + (cut.delay ?? 0)) return;
         if (this.page + 1 < this.pageCount) {
             clearTimeout(this.transitionTimeout);
@@ -891,7 +923,7 @@ class ADVManager {
                         drawW = visualAreaHeight * bgRatio; drawH = visualAreaHeight;
                         drawX = gameX + (gameWidth - drawW) / 2; drawY = gameY;
                     }
-                    if (currentMsg.cloudSprite) {
+                    if (currentMsg.cloudSprite && !currentMsg.cloudPlateStill) {
                         advDrawFlowingSky(ctx, bgImg, gameX, gameY, gameWidth, visualAreaHeight,
                             cloudClock, currentMsg.cloudReverse);
                     } else {
@@ -976,6 +1008,11 @@ class ADVManager {
         });
         ctx.restore();
         ctx.globalAlpha = 1.0;
+
+        if (currentMsg.effect === 'missilePass') {
+            advDrawMissilePass(ctx, this.assets['hir_enemy_missile.webp'], gameX, gameY, gameWidth, visualAreaHeight,
+                still ? duration * .46 : frame, duration);
+        }
 
         if (currentMsg.flightSprite) {
             const flightImg = this.assets[currentMsg.flightSprite];

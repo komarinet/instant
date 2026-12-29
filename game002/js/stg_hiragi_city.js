@@ -76,11 +76,13 @@
     window.StageConfigs[stage] = {
         bossDefeatFrames: 48,
         drawBackground(stg, ctx, w, h) {
+            // The scenic prelude moves the camera without moving the enemy schedule.
+            const cameraTimer = stg.stageTimer + (stg.introTravelFrames || 0) * Math.max(0, 1 - stg.stageTimer / bossFrame);
             if (usesThree()) {
                 const boss = stg.enemies.find(enemy => enemy.type === 'fortress' && !enemy.isHidden);
-                window.bgManager3D.setHiragiFrame(stg.stageTimer, boss);
+                window.bgManager3D.setHiragiFrame(cameraTimer, boss);
             } else {
-                visuals.drawCityFallback(stg, ctx, w, h);
+                visuals.drawCityFallback(stg, ctx, w, h, cameraTimer);
             }
             ctx.fillStyle = 'rgba(16, 20, 40, 0.15)';
             ctx.fillRect(0, 0, w, h);
