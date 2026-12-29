@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.62";
+const VER_ADV = "0.4.63";
 
 // Pixels measured on the transparent full-length portraits.
 const advCast = Object.freeze({
@@ -107,7 +107,7 @@ function advSpeakerStyle(name) {
 
 const advEffectDurations = Object.freeze({
     shake: 30, slideOutLeft: 40, fadeIn: 60, whiteout: 50,
-    blackout: 36, fadeFromBlack: 42, flashRed: 20, flashWhite: 20, pulse: 90, stripeFade: 72, magicCutin: 72, flightExitRight: 42
+    blackout: 36, fadeFromBlack: 42, flashRed: 20, flashWhite: 20, pulse: 90, stripeFade: 72, magicCutin: 72, flightExitRight: 42, flightApproach: 38, flightRecede: 84
 });
 
 // The Hiragi incantation uses a crop of the actual event CG, preserving the face
@@ -246,6 +246,80 @@ function advDrawFlightActor(ctx, img, x, y, w, h, frame, duration, exiting, stil
     ctx.restore();
 }
 
+// A two-shot camera pass, as in an aircraft fly-by. The first shot grows
+// around the head until the visible frame is occluded, and the second shot
+// starts equally close from behind before receding toward screen center.
+const advFlightPassEffects = new Set(['flightApproach', 'flightRecede']);
+
+function advFlightPassBounds(img, x, y, w, h, frame, duration, effect, cloudClock, still) {
+    const approaching = effect === 'flightApproach';
+    const base = advFlightBounds(img, x, y, w, h, cloudClock, duration, false, still || !approaching);
+    if (still) return { ...base, opacity: 1 };
+    const t = Math.max(0, Math.min(1, frame / Math.max(1, duration - 1)));
+    // Both source sprites are translucent outside their silhouette. Zoom
+    // tightly into the opaque head/hair, not just to its outer bounds.
+    const focus = approaching ? { x: .52, y: .18 } : { x: .52, y: .16 };
+    const cover = Math.max(w / (base.width * .10), h / (base.height * .10));
+    const basePivotX = base.x + base.width * focus.x;
+    const basePivotY = base.y + base.height * focus.y;
+    const centerX = x + w / 2, centerY = y + h / 2;
+    let zoom, mix, opacity = 1;
+    if (approaching) {
+        const accel = t ** 2.45;
+        zoom = cover ** accel;
+        mix = t ** 1.8;
+    } else {
+        const switchPoint = .25;
+        if (t <= switchPoint) {
+            const emerge = t / switchPoint;
+            zoom = cover ** (1 - emerge);
+            mix = (1 - emerge) ** 1.5;
+        } else {
+            const distance = (t - switchPoint) / (1 - switchPoint);
+            zoom = .025 ** distance;
+            mix = distance;
+            const fade = Math.max(0, (t - .82) / .18);
+            opacity = 1 - fade * fade * (3 - 2 * fade);
+        }
+    }
+    const pivotX = basePivotX + (centerX - basePivotX) * mix;
+    const pivotY = basePivotY + (centerY - basePivotY) * mix;
+    const width = base.width * zoom, height = base.height * zoom;
+    return {
+        x: pivotX - width * focus.x, y: pivotY - height * focus.y,
+        width, height, opacity, gone: !approaching && t >= 1
+    };
+}
+
+function advDrawFlightPass(ctx, img, x, y, w, h, frame, duration, effect, cloudClock, still) {
+    if (!img?.naturalWidth || img.height <= 0 || w <= 0 || h <= 0) return;
+    const rect = advFlightPassBounds(img, x, y, w, h, frame, duration, effect, cloudClock, still);
+    if (rect.gone) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    ctx.globalAlpha = rect.opacity;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    // Restrict the source rectangle to the visible part before resampling.
+    // This avoids very large temporary draws on high-DPI/mobile displays.
+    const left = Math.max(x, rect.x), top = Math.max(y, rect.y);
+    const right = Math.min(x + w, rect.x + rect.width), bottom = Math.min(y + h, rect.y + rect.height);
+    if (right > left && bottom > top) {
+        const sx = (left - rect.x) / rect.width * img.width;
+        const sy = (top - rect.y) / rect.height * img.height;
+        const sw = (right - left) / rect.width * img.width;
+        const sh = (bottom - top) / rect.height * img.height;
+        ctx.drawImage(img, sx, sy, Math.min(sw, img.width - sx), Math.min(sh, img.height - sy), left, top, right - left, bottom - top);
+    }
+    ctx.restore();
+}
+
+function advPositiveModulo(value, modulus) {
+    return ((value % modulus) + modulus) % modulus;
+}
+
 // Looking back at a character flying toward the camera: clouds pass the
 // camera and recede toward the vanishing point. All clouds are behind actors.
 const advCloudLanes = Object.freeze([
@@ -257,14 +331,14 @@ const advCloudLanes = Object.freeze([
     [ .69,  .42, .92, .46, .0026]
 ]);
 
-function advCloudBounds(img, x, y, w, h, clock, lane) {
+function advCloudBounds(img, x, y, w, h, clock, lane, centered = false) {
     const [dx, dy, offset, size, speed] = lane;
-    const phase = (offset + clock * speed) % 1;
+    const phase = advPositiveModulo(offset + clock * speed, 1);
     const depth = (1 - phase) ** 1.25;
     const width = Math.min(w * 1.22, h * 2.1) * (.075 + size * depth);
     const height = width * img.height / img.width;
-    const cx = x + w * (.54 + dx * depth);
-    const cy = y + h * (.46 + dy * depth);
+    const cx = x + w * ((centered ? .50 : .54) + dx * depth);
+    const cy = y + h * ((centered ? .50 : .46) + dy * depth);
     // Fade both ends of each trajectory so a loop never pops in or out.
     const opacity = Math.min(1, phase / .12, (1 - phase) / .20) * (.38 + .62 * depth);
     return { x: cx - width / 2, y: cy - height / 2, width, height, opacity, flip: dx > 0 };
@@ -272,13 +346,13 @@ function advCloudBounds(img, x, y, w, h, clock, lane) {
 
 // Move the distant, illustrated sky as well as the nearer cloud layers.
 // The second pass cross-fades into the beginning of the next zoom cycle.
-function advDrawFlowingSky(ctx, img, x, y, w, h, clock) {
+function advDrawFlowingSky(ctx, img, x, y, w, h, clock, centered = false) {
     const base = Math.max(w / img.width, h / img.height);
     const baseW = img.width * base, baseH = img.height * base;
     const baseX = x + (w - baseW) / 2, baseY = y + (h - baseH) / 2;
-    const focusX = Math.max(x + w * .15, Math.min(x + w * .85, baseX + baseW * .70));
-    const focusY = Math.max(y + h * .15, Math.min(y + h * .85, baseY + baseH * .45));
-    const phase = (clock % 240) / 240;
+    const focusX = Math.max(x + w * .15, Math.min(x + w * .85, baseX + baseW * (centered ? .50 : .70)));
+    const focusY = Math.max(y + h * .15, Math.min(y + h * .85, baseY + baseH * (centered ? .50 : .45)));
+    const phase = advPositiveModulo(clock, 240) / 240;
     const draw = (zoom, alpha) => {
         ctx.globalAlpha = alpha;
         ctx.drawImage(img, focusX + (baseX - focusX) * zoom, focusY + (baseY - focusY) * zoom,
@@ -296,7 +370,7 @@ function advDrawFlowingSky(ctx, img, x, y, w, h, clock) {
     ctx.restore();
 }
 
-function advDrawCloudFlow(ctx, img, x, y, w, h, clock) {
+function advDrawCloudFlow(ctx, img, x, y, w, h, clock, centered = false) {
     if (!img?.naturalWidth || img.height <= 0 || w <= 0 || h <= 0) return;
     ctx.save();
     ctx.beginPath();
@@ -304,7 +378,7 @@ function advDrawCloudFlow(ctx, img, x, y, w, h, clock) {
     ctx.clip();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    const clouds = advCloudLanes.map(lane => advCloudBounds(img, x, y, w, h, clock, lane))
+    const clouds = advCloudLanes.map(lane => advCloudBounds(img, x, y, w, h, clock, lane, centered))
         .sort((a, b) => a.width - b.width);
     for (const cloud of clouds) {
         ctx.save();
@@ -575,6 +649,11 @@ class ADVManager {
 
     next() {
         if (!this.isActive) return;
+        const cut = this.currentScenario[this.index];
+        // Keep the two camera-pass shots intact even if the player taps during
+        // the automatic action. The game's separate skip action is unchanged.
+        if (advFlightPassEffects.has(cut?.effect) && cut.advanceMode === 'auto' &&
+            this.visualTimer < advEffectFrames(cut) + (cut.delay ?? 0)) return;
         if (this.page + 1 < this.pageCount) {
             clearTimeout(this.transitionTimeout);
             this.transitionScheduled = false;
@@ -713,6 +792,8 @@ class ADVManager {
         ctx.clip();
        
         const frame = this.visualTimer;
+        const cloudTime = still ? 90 : this.cloudTimer;
+        const cloudClock = currentMsg.cloudReverse ? 190 - cloudTime : cloudTime;
         const duration = currentMsg.effectFrames ?? advEffectDurations[currentMsg.effect] ?? 60;
         const progress = Math.min(1, frame / duration);
         const strength = (currentMsg.effectStrength ?? 100) / 100;
@@ -812,7 +893,7 @@ class ADVManager {
                     }
                     if (currentMsg.cloudSprite) {
                         advDrawFlowingSky(ctx, bgImg, gameX, gameY, gameWidth, visualAreaHeight,
-                            still ? 90 : this.cloudTimer);
+                            cloudClock, currentMsg.cloudReverse);
                     } else {
                         ctx.drawImage(bgImg, drawX + shakeX, drawY + shakeY, drawW, drawH);
                     }
@@ -822,7 +903,7 @@ class ADVManager {
 
         if (currentMsg.cloudSprite) {
             advDrawCloudFlow(ctx, this.assets[currentMsg.cloudSprite], gameX, gameY, gameWidth, visualAreaHeight,
-                still ? 90 : this.cloudTimer);
+                cloudClock, currentMsg.cloudReverse);
         }
 
         let isWaiting = false;
@@ -897,9 +978,15 @@ class ADVManager {
         ctx.globalAlpha = 1.0;
 
         if (currentMsg.flightSprite) {
-            advDrawFlightActor(ctx, this.assets[currentMsg.flightSprite], gameX, gameY, gameWidth, visualAreaHeight,
-                currentMsg.cloudSprite && currentMsg.effect !== 'flightExitRight' ? this.cloudTimer : frame,
-                duration, currentMsg.effect === 'flightExitRight', still);
+            const flightImg = this.assets[currentMsg.flightSprite];
+            if (advFlightPassEffects.has(currentMsg.effect)) {
+                advDrawFlightPass(ctx, flightImg, gameX, gameY, gameWidth, visualAreaHeight,
+                    frame, duration, currentMsg.effect, this.cloudTimer, still);
+            } else {
+                advDrawFlightActor(ctx, flightImg, gameX, gameY, gameWidth, visualAreaHeight,
+                    currentMsg.cloudSprite && currentMsg.effect !== 'flightExitRight' ? this.cloudTimer : frame,
+                    duration, currentMsg.effect === 'flightExitRight', still);
+            }
         }
 
         if (currentMsg.effect === 'magicCutin') {
@@ -1070,7 +1157,7 @@ class ADVManager {
                 ctx.fillStyle = 'rgba(' + color + ', ' + opacity * strength + ')';
                 ctx.fillRect(gameX, gameY, gameWidth, gameHeight);
             }
-            if (currentMsg.cloudSprite) this.cloudTimer++;
+            if (currentMsg.cloudSprite) this.cloudTimer += advFlightPassEffects.has(currentMsg.effect) ? 2.1 : 1;
             this.visualTimer++;
             if (backgroundOnly) {
                 // Legacy visualFrames describes the animation, never permission to leave the image.

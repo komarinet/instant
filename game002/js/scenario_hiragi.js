@@ -1,4 +1,4 @@
-const VER_SCENARIO_HIRAGI = "0.3.4";
+const VER_SCENARIO_HIRAGI = "0.3.5";
 
 scenarios.hiragi = (() => {
     const witch = 'hiragi01.webp';
@@ -49,7 +49,9 @@ scenarios.hiragi = (() => {
             { bg: "hir_flight_bg.webp", flightSprite: "hir_flight_angry.webp", effect: "flightExitRight", effectFrames: 42, advanceMode: "auto", sound: "hir_whoosh" },
             { bg: "bluesky.webp", cloudSprite: "hir_cloud_wisp.webp", flightSprite: "hir_flight_front_00.webp", speaker: "柊 千華", text: "そういえば。俊基に無事だって伝えないと" },
             { bg: "bluesky.webp", cloudSprite: "hir_cloud_wisp.webp", flightSprite: "hir_flight_front_01.webp", speaker: "柊 千華", text: "ま、あとでいっか！" },
-            { bg: "bluesky.webp", cloudSprite: "hir_cloud_wisp.webp", flightSprite: "hir_flight_front_02.webp", speaker: "柊 千華", text: "待ってなさいよ！　犯人め！" }
+            { bg: "bluesky.webp", cloudSprite: "hir_cloud_wisp.webp", flightSprite: "hir_flight_front_02.webp", speaker: "柊 千華", text: "待ってなさいよ！　犯人め！" },
+            { bg: "bluesky.webp", cloudSprite: "hir_cloud_wisp.webp", flightSprite: "hir_flight_front_02.webp", effect: "flightApproach", effectFrames: 38, advanceMode: "auto" },
+            { bg: "hir_flight_rear_sky.webp", cloudSprite: "hir_cloud_wisp.webp", cloudReverse: true, flightSprite: "hir_flight_rear.webp", effect: "flightRecede", effectFrames: 84, advanceMode: "auto", sound: "hir_whoosh" }
         ],
         1: {
             stgId: 'hiragi_city',

@@ -11,7 +11,7 @@ const partNames = {
     event_adv: 'ステージ内イベント', loss_adv: '敗北時', ending: 'エンディング'
 };
 const fieldNames = {
-    speaker: '話者', text: '台詞', bg: '背景', cloudSprite: '流れる雲', flightSprite: '飛行立ち絵', character: '主立ち絵',
+    speaker: '話者', text: '台詞', bg: '背景', cloudSprite: '流れる雲', cloudReverse: '雲の流れを反転', flightSprite: '飛行立ち絵', character: '主立ち絵',
     characterPosition: '主立ち位置', spriteIndex: '主表情',
     character2: '副立ち絵', characterPosition2: '副立ち位置', spriteIndex2: '副表情',
     character3: '第3立ち絵', characterPosition3: '第3立ち位置', spriteIndex3: '第3表情', item: 'アイテム', itemPosition: 'アイテムの位置',
@@ -28,7 +28,7 @@ const fieldNames = {
 const effectNames = {
     shake: '画面を揺らす', fadeIn: '立ち絵をフェードイン', slideOutLeft: '立ち絵が左へはける',
     whiteout: '白転', blackout: '暗転', fadeFromBlack: '暗転明け',
-    flashRed: '赤フラッシュ', flashWhite: '白フラッシュ', pulse: 'ゆっくり点滅', stripeFade: '背景のストライプフェード', magicCutin: '柊・口元アップと魔法光', flightExitRight: '飛行立ち絵が右へ飛び去る'
+    flashRed: '赤フラッシュ', flashWhite: '白フラッシュ', pulse: 'ゆっくり点滅', stripeFade: '背景のストライプフェード', magicCutin: '柊・口元アップと魔法光', flightExitRight: '飛行立ち絵が右へ飛び去る', flightApproach: '飛行立ち絵が手前へ急接近', flightRecede: '飛行立ち絵が奥へ飛び去る'
 };
 const positions = { left: '左', center: '中央', right: '右' };
 const itemNames = {
@@ -44,7 +44,7 @@ const items = new Set();
 const flightSprites = new Set();
 const cloudSprites = new Set();
 const selectFields = ['bg', 'cloudSprite', 'flightSprite', 'item', 'itemPosition', 'effect', 'maskBg', 'advanceMode', 'bgm', 'sound', 'se'];
-const checkFields = ['itemFrame', 'flyby', 'missileTurn', 'magicGlow'];
+const checkFields = ['itemFrame', 'flyby', 'missileTurn', 'magicGlow', 'cloudReverse'];
 const numericFields = ['itemScale', 'effectFrames', 'effectStrength'];
 const ranges = { itemScale: [25, 150], effectFrames: [6, 900], effectStrength: [0, 100], delay: [0, 3600],
     maskDelay: [1, 3600], visualFrames: [1, 3600] };
@@ -117,14 +117,15 @@ choices.bg = backgrounds;
 choices.maskBg = new Set([...backgrounds].filter(key => key !== 'red'));
 choices.character = choices.character2 = choices.character3 = portraits;
 choices.characterPosition3 = choices.characterPosition2;
-addChoices($('bg'), backgrounds, '背景なし', { red: '赤画面' });
+addChoices($('bg'), backgrounds, '背景なし', { red: '赤画面', 'hir_flight_rear_sky.webp': '空・正面の消失点' });
 addChoices($('flightSprite'), flightSprites, '表示しない', {
     'hir_flight_angry.webp': '柊・箒で飛行（怒り）',
     'hir_flight_front_00.webp': '柊・正面飛行（気づく）',
     'hir_flight_front_01.webp': '柊・正面飛行（笑顔）',
-    'hir_flight_front_02.webp': '柊・正面飛行（怒り）'
+    'hir_flight_front_02.webp': '柊・正面飛行（怒り）',
+    'hir_flight_rear.webp': '柊・後方からの飛行'
 });
-addChoices($('cloudSprite'), cloudSprites, '流れる雲なし', { 'hir_cloud_wisp.webp': '空・遠ざかる雲' });
+addChoices($('cloudSprite'), cloudSprites, '流れる雲なし', { 'hir_cloud_wisp.webp': '空・流れる雲' });
 addChoices($('maskBg'), choices.maskBg, '背景切替なし');
 addChoices($('item'), items, '表示しない', itemNames);
 addChoices($('itemPosition'), choices.itemPosition, '中央（既定）', positions);
@@ -376,7 +377,7 @@ async function preview(mode = 'still') {
     const token = requestId;
     const play = mode !== 'still';
     const display = new ADVManager({ routeId: playlist.routeId, audio: play && $('audio').checked });
-    display.holdCut = mode === 'single' && (advPortraitExitFrames(edits[selected]) > 0 || edits[selected].effect === 'flightExitRight');
+    display.holdCut = mode === 'single' && (advPortraitExitFrames(edits[selected]) > 0 || ['flightExitRight', 'flightApproach', 'flightRecede'].includes(edits[selected].effect));
     display.setAutoPlay(mode === 'sequence' && $('preview-auto').checked);
     display.assets = thumbnails.assets;
     display.imageRequests = thumbnails.imageRequests;
