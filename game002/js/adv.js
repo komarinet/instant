@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.61";
+const VER_ADV = "0.4.62";
 
 // Pixels measured on the transparent full-length portraits.
 const advCast = Object.freeze({
@@ -246,6 +246,81 @@ function advDrawFlightActor(ctx, img, x, y, w, h, frame, duration, exiting, stil
     ctx.restore();
 }
 
+// Looking back at a character flying toward the camera: clouds pass the
+// camera and recede toward the vanishing point. All clouds are behind actors.
+const advCloudLanes = Object.freeze([
+    [-.96, -.30, .04, .82, .0031],
+    [ 1.00,  .14, .24, .90, .0034],
+    [-.91,  .38, .47, .78, .0028],
+    [ .87, -.39, .60, .69, .0032],
+    [-.72, -.07, .82, .43, .0025],
+    [ .69,  .42, .92, .46, .0026]
+]);
+
+function advCloudBounds(img, x, y, w, h, clock, lane) {
+    const [dx, dy, offset, size, speed] = lane;
+    const phase = (offset + clock * speed) % 1;
+    const depth = (1 - phase) ** 1.25;
+    const width = Math.min(w * 1.22, h * 2.1) * (.075 + size * depth);
+    const height = width * img.height / img.width;
+    const cx = x + w * (.54 + dx * depth);
+    const cy = y + h * (.46 + dy * depth);
+    // Fade both ends of each trajectory so a loop never pops in or out.
+    const opacity = Math.min(1, phase / .12, (1 - phase) / .20) * (.38 + .62 * depth);
+    return { x: cx - width / 2, y: cy - height / 2, width, height, opacity, flip: dx > 0 };
+}
+
+// Move the distant, illustrated sky as well as the nearer cloud layers.
+// The second pass cross-fades into the beginning of the next zoom cycle.
+function advDrawFlowingSky(ctx, img, x, y, w, h, clock) {
+    const base = Math.max(w / img.width, h / img.height);
+    const baseW = img.width * base, baseH = img.height * base;
+    const baseX = x + (w - baseW) / 2, baseY = y + (h - baseH) / 2;
+    const focusX = Math.max(x + w * .15, Math.min(x + w * .85, baseX + baseW * .70));
+    const focusY = Math.max(y + h * .15, Math.min(y + h * .85, baseY + baseH * .45));
+    const phase = (clock % 240) / 240;
+    const draw = (zoom, alpha) => {
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(img, focusX + (baseX - focusX) * zoom, focusY + (baseY - focusY) * zoom,
+            baseW * zoom, baseH * zoom);
+    };
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    draw(1.29 - .29 * phase, 1);
+    if (phase > .83) {
+        const blend = (phase - .83) / .17;
+        draw(1.29 + .29 * (1 - phase), blend * blend * (3 - 2 * blend));
+    }
+    ctx.restore();
+}
+
+function advDrawCloudFlow(ctx, img, x, y, w, h, clock) {
+    if (!img?.naturalWidth || img.height <= 0 || w <= 0 || h <= 0) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    const clouds = advCloudLanes.map(lane => advCloudBounds(img, x, y, w, h, clock, lane))
+        .sort((a, b) => a.width - b.width);
+    for (const cloud of clouds) {
+        ctx.save();
+        ctx.globalAlpha = cloud.opacity;
+        if (cloud.flip) {
+            ctx.translate(cloud.x + cloud.width, cloud.y);
+            ctx.scale(-1, 1);
+            ctx.drawImage(img, 0, 0, cloud.width, cloud.height);
+        } else {
+            ctx.drawImage(img, cloud.x, cloud.y, cloud.width, cloud.height);
+        }
+        ctx.restore();
+    }
+    ctx.restore();
+}
+
 const advPortraitSuffixes = ['', '2', '3'];
 const advDefaultExitFrames = 36;
 
@@ -428,6 +503,7 @@ class ADVManager {
         this.fadeTimer = 0; 
         this.bgEffectTimer = 0;
         this.visualTimer = 0;
+        this.cloudTimer = 0;
         this.audioCtx = null; 
     }
 
@@ -461,6 +537,7 @@ class ADVManager {
             return;
         }
         this.currentScenario = scenarioData;
+        this.cloudTimer = 0;
         this.dialogueLayouts = advDialogueLayouts(scenarioData, this.routeId ?? window.selectedCharId);
         this.isActive = true;
         this.onComplete = onCompleteCallback;
@@ -474,6 +551,14 @@ class ADVManager {
 
     showCut(index) {
         clearTimeout(this.transitionTimeout);
+        const previous = this.currentScenario[this.index];
+        const incoming = this.currentScenario[index];
+        // Preserve both cloud movement and the flying sprite's hover phase
+        // across consecutive dialogue cuts using the same sky layers.
+        if (index !== this.index + 1 || !incoming?.cloudSprite ||
+            previous?.cloudSprite !== incoming.cloudSprite || previous?.bg !== incoming.bg) {
+            this.cloudTimer = 0;
+        }
         this.index = index;
         this.stripeOrders = Object.fromEntries(advPortraitSuffixes.map(suffix => [suffix, advStripeOrder(index, suffix)]));
         this.page = 0;
@@ -725,9 +810,19 @@ class ADVManager {
                         drawW = visualAreaHeight * bgRatio; drawH = visualAreaHeight;
                         drawX = gameX + (gameWidth - drawW) / 2; drawY = gameY;
                     }
-                    ctx.drawImage(bgImg, drawX + shakeX, drawY + shakeY, drawW, drawH);
+                    if (currentMsg.cloudSprite) {
+                        advDrawFlowingSky(ctx, bgImg, gameX, gameY, gameWidth, visualAreaHeight,
+                            still ? 90 : this.cloudTimer);
+                    } else {
+                        ctx.drawImage(bgImg, drawX + shakeX, drawY + shakeY, drawW, drawH);
+                    }
                 }
             }
+        }
+
+        if (currentMsg.cloudSprite) {
+            advDrawCloudFlow(ctx, this.assets[currentMsg.cloudSprite], gameX, gameY, gameWidth, visualAreaHeight,
+                still ? 90 : this.cloudTimer);
         }
 
         let isWaiting = false;
@@ -803,7 +898,8 @@ class ADVManager {
 
         if (currentMsg.flightSprite) {
             advDrawFlightActor(ctx, this.assets[currentMsg.flightSprite], gameX, gameY, gameWidth, visualAreaHeight,
-                frame, duration, currentMsg.effect === 'flightExitRight', still);
+                currentMsg.cloudSprite && currentMsg.effect !== 'flightExitRight' ? this.cloudTimer : frame,
+                duration, currentMsg.effect === 'flightExitRight', still);
         }
 
         if (currentMsg.effect === 'magicCutin') {
@@ -974,6 +1070,7 @@ class ADVManager {
                 ctx.fillStyle = 'rgba(' + color + ', ' + opacity * strength + ')';
                 ctx.fillRect(gameX, gameY, gameWidth, gameHeight);
             }
+            if (currentMsg.cloudSprite) this.cloudTimer++;
             this.visualTimer++;
             if (backgroundOnly) {
                 // Legacy visualFrames describes the animation, never permission to leave the image.

@@ -1,4 +1,4 @@
-const VER_SCENARIO_HIRAGI = "0.3.3";
+const VER_SCENARIO_HIRAGI = "0.3.4";
 
 scenarios.hiragi = (() => {
     const witch = 'hiragi01.webp';
@@ -47,9 +47,9 @@ scenarios.hiragi = (() => {
             { bg: "bluesky.webp", character: witch, spriteIndex: 8, missileTurn: false, speaker: "柊 千華", text: "軍用ミサイルね。北北東、距離200か" },
             { bg: "hir_flight_bg.webp", flightSprite: "hir_flight_angry.webp", speaker: "柊 千華", text: "待ってなさい！\n今すぐ懲らしめてやるんだから！" },
             { bg: "hir_flight_bg.webp", flightSprite: "hir_flight_angry.webp", effect: "flightExitRight", effectFrames: 42, advanceMode: "auto", sound: "hir_whoosh" },
-            { bg: "bluesky.webp", character: witch, spriteIndex: 14, speaker: "柊 千華", text: "そういえば。俊基に無事だって伝えないと" },
-            { bg: "bluesky.webp", character: witch, spriteIndex: 1, speaker: "柊 千華", text: "ま、あとでいっか！" },
-            { bg: "bluesky.webp", character: witch, spriteIndex: 5, speaker: "柊 千華", text: "待ってなさいよ！　犯人め！" }
+            { bg: "bluesky.webp", cloudSprite: "hir_cloud_wisp.webp", flightSprite: "hir_flight_front_00.webp", speaker: "柊 千華", text: "そういえば。俊基に無事だって伝えないと" },
+            { bg: "bluesky.webp", cloudSprite: "hir_cloud_wisp.webp", flightSprite: "hir_flight_front_01.webp", speaker: "柊 千華", text: "ま、あとでいっか！" },
+            { bg: "bluesky.webp", cloudSprite: "hir_cloud_wisp.webp", flightSprite: "hir_flight_front_02.webp", speaker: "柊 千華", text: "待ってなさいよ！　犯人め！" }
         ],
         1: {
             stgId: 'hiragi_city',
