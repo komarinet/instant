@@ -90,10 +90,11 @@ scenarios.hiragi = (() => {
                 { bg: 'hir_fortress_rise.webp', speaker: 'AI', text: '目標、魔女一体。殲滅します。' }
             ],
             post_stg: [
-                { ...sokolovLine(1, '・・・様に連絡・・・を・・・'), place: 'Control Room', bgm: 'adv_control', effect: 'fallingDebris', beds: ['fortress_alarm','falling_debris'] },
-                { bg: control, character: sokolov, spriteIndex: 1, item: receiver, itemPosition: 'right', itemScale: 80, speaker: 'AI', text: '連絡しました・・・', effect: 'fallingDebris' },
-                { ...sokolovLine(1, 'ありがとう・・・'), effect: 'fallingDebris' },
-                { bg: control, character: sokolov, spriteIndex: 1, item: receiver, itemPosition: 'right', itemScale: 80, speaker: 'AI', text: '永遠に・・・', bgm: 'stop', effect: 'fallingDebris' },
+                { ...sokolovLine(1, '……様に連絡……を……'), place: 'Control Room', bgm: 'adv_control', effect: 'fallingDebris', beds: ['fortress_alarm','falling_debris'] },
+                { bg: control, character: sokolov, spriteIndex: 1, item: receiver, itemPosition: 'right', itemScale: 80, speaker: 'AI', text: 'ご心配なく。連絡しております', effect: 'fallingDebris' },
+                { ...sokolovLine(1, 'ありがとう。優しいな'), effect: 'fallingDebris' },
+                { bg: control, character: sokolov, spriteIndex: 1, item: receiver, itemPosition: 'right', itemScale: 80, speaker: 'AI', text: '今後も気に病む必要はありません', bgm: 'stop', effect: 'fallingDebris' },
+                { bg: control, character: sokolov, spriteIndex: 1, item: receiver, itemPosition: 'right', itemScale: 80, speaker: 'AI', text: '永遠に……', effect: 'fallingDebris' },
                 { ...sokolovLine(1, 'え？'), effect: 'fallingDebris' },
                 { bg: 'hir_fortress_blast.webp', place: 'City', bgm: 'stop', effect: 'fortressBlast', effectFrames: 72, advanceMode: 'auto', sound: 'fortress_explosion' },
                 { bg: 'hir_fortress_blast.webp', flightSprite: 'hir_flight_side_relief.webp', effect: 'flightEnterLeft', effectFrames: 48, advanceMode: 'auto', sound: 'hir_whoosh', place: 'City Sky' },
