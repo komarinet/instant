@@ -551,8 +551,8 @@ function handleStgPlay() {
         window.changeScreen('result-screen');
     } else if (status === 'STAGE_CLEAR') {
         gameState = 'POST_STG_DIALOGUE';
-        soundManager.stopBGM(); 
-        soundManager.playBGM('relax');
+        soundManager.stopBGM();
+        if (stgManager.stgId !== 'hiragi_city') soundManager.playBGM('relax');
         
         const skipBtn = document.getElementById('skip-btn');
         if (skipBtn) skipBtn.classList.remove('hidden');
@@ -580,7 +580,14 @@ function handleStgPlay() {
 }
 
 function handleStageClearText() {
-    stgManager.draw(ctx);
+    const ruins = stgManager?.stgId === 'hiragi_city' && advManager.assets['hir_fortress_ruins.webp'];
+    if (ruins?.naturalWidth) {
+        const w = canvas.width / dpr, h = canvas.height / dpr;
+        const scale = Math.max(w / ruins.width, h / ruins.height);
+        ctx.drawImage(ruins, (w - ruins.width * scale) / 2, (h - ruins.height * scale) / 2, ruins.width * scale, ruins.height * scale);
+        ctx.fillStyle = 'rgba(5,8,14,.31)';
+        ctx.fillRect(0, 0, w, h);
+    } else stgManager.draw(ctx);
     ui.drawCenterText(ctx, canvas, dpr, `STAGE ${currentStage} CLEAR`, '#00ffff');
     transitionTimer--;
     if (transitionTimer <= 0) {
@@ -689,6 +696,10 @@ function loop(timestamp) {
             break;
             
         case 'POST_STG_DIALOGUE':
+            if (stgManager?.stgId === 'hiragi_city') {
+                advManager.draw(ctx, canvas, false);
+                break;
+            }
             stgManager.draw(ctx); 
             advManager.draw(ctx, canvas, true); 
             break;

@@ -74,7 +74,9 @@
     }
 
     window.StageConfigs[stage] = {
-        bossDefeatFrames: 48,
+        // Match the normal boss sequence: flashes, chained explosions, the final
+        // destruction at frame 180, then the explosion's remaining 80 frames.
+        bossDefeatFrames: 260,
         onBossAdvEnd(stg, cuts) {
             if (!cuts.some(cut => cut.effect === 'fortressRise')) return;
             // The fortress has already emerged in the ADV. Resume the real

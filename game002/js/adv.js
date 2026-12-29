@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.65";
+const VER_ADV = "0.4.66";
 
 // Pixels measured on the transparent full-length portraits.
 const advCast = Object.freeze({
@@ -107,7 +107,7 @@ function advSpeakerStyle(name) {
 
 const advEffectDurations = Object.freeze({
     shake: 30, slideOutLeft: 40, fadeIn: 60, whiteout: 50,
-    blackout: 36, fadeFromBlack: 42, flashRed: 20, flashWhite: 20, pulse: 90, stripeFade: 72, magicCutin: 72, flightExitRight: 42, flightApproach: 38, flightRecede: 84, missilePass: 40, fortressRise: 204
+    blackout: 36, fadeFromBlack: 42, flashRed: 20, flashWhite: 20, pulse: 90, stripeFade: 72, magicCutin: 72, flightExitRight: 42, flightApproach: 38, flightRecede: 84, missilePass: 40, fortressRise: 204, fortressBlast: 72, fortressCollapse: 192, fallingDebris: 60, flightEnterLeft: 48
 });
 
 // The Hiragi incantation uses a crop of the actual event CG, preserving the face
@@ -214,13 +214,19 @@ function advMagicDissolveLight(ctx, img, x, y, w, h, frame, progress, strength) 
 
 // Independent illustration layer: keep the complete flying character and broom
 // inside the visual area at every aspect ratio, without scaling the background.
-function advFlightBounds(img, x, y, w, h, frame, duration, exiting, still) {
+function advFlightBounds(img, x, y, w, h, frame, duration, exiting, still, entering = false) {
     const ratio = img.width / img.height;
     const width = Math.min(w * .94, h * .88 * ratio);
     const height = width / ratio;
     const left = x + (w - width) / 2;
     const top = y + (h - height) / 2;
-    const bob = still || exiting ? 0 : Math.sin(frame * Math.PI / 90) * Math.min(4, h * .009);
+    const bob = still || exiting || entering ? 0 : Math.sin(frame * Math.PI / 90) * Math.min(4, h * .009);
+    if (entering && !still) {
+        const t = Math.max(0, Math.min(1, frame / Math.max(1, duration - 1)));
+        const eased = 1 - (1 - t) ** 2.7;
+        const start = x - width - w * .03;
+        return { x: start + (left - start) * eased, y: top + h * .07 * (1 - eased), width, height, gone: false };
+    }
     const t = exiting && !still ? Math.min(1, frame / Math.max(1, duration - 1)) : 0;
     // Accelerate off the right edge, climbing slightly. At the final frame,
     // even the broom bristles are outside the visual region.
@@ -383,6 +389,161 @@ function advDrawFortressScene(ctx, assets, x, y, w, h, frame, duration, finished
 }
 
 // A near miss on the right flank. The source artwork points down.
+// The control-room debris atlas is shared with the outdoor explosion.
+// Each element uses a different atlas cell, depth, rotation and fall speed.
+function advDrawDebrisPiece(ctx, atlas, index, px, py, size, angle, alpha = 1) {
+    if (!atlas?.naturalWidth || size <= 0 || alpha <= 0) return;
+    const cw = atlas.width / 3, ch = atlas.height / 2;
+    const sx = (index % 3) * cw, sy = Math.floor((index % 6) / 3) * ch;
+    const ratio = cw / ch, width = size * Math.min(1, ratio), height = size * Math.min(1, 1 / ratio);
+    ctx.save(); ctx.translate(px, py); ctx.rotate(angle); ctx.globalAlpha *= alpha;
+    ctx.drawImage(atlas, sx, sy, cw, ch, -width/2, -height/2, width, height);
+    ctx.restore();
+}
+function advDrawFallingDebris(ctx, atlas, x, y, w, h, clock) {
+    if (!atlas?.naturalWidth) return;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    for (let k = 0; k < 23; k++) {
+        const cycle = 83 + 97 * advFortressRand(k + 125);
+        const age = ((clock + 180 * advFortressRand(k + 93)) % cycle) / cycle;
+        const size = Math.min(w, h) * (.055 + .14 * advFortressRand(k + 33));
+        const start = advFortressRand(k + 200);
+        const px = x + w * (start + (advFortressRand(k + 51) - .5) * .16 * age);
+        const py = y - size + (h + 2 * size) * age ** 1.46;
+        const alpha = .60 + .40 * advFortressRand(k + 242);
+        advDrawDebrisPiece(ctx, atlas, k % 6, px, py, size,
+            k * 2.14 + age * (advFortressRand(k + 92) > .5 ? 2.6 : -2.6), alpha);
+    }
+    // Finer dust is visible even between large fragments.
+    ctx.fillStyle = 'rgba(205,192,196,.34)';
+    for (let k = 0; k < 36; k++) {
+        const age = ((clock * (.6 + advFortressRand(k + 310)) + k * 21) % 150) / 150;
+        const px = x + w * advFortressRand(k + 367);
+        const py = y + h * age;
+        ctx.fillRect(px, py, 1.3 + 1.2 * advFortressRand(k + 10), 1.6 + 2.5 * advFortressRand(k + 29));
+    }
+    ctx.restore();
+}
+
+function advExplosionGlow(ctx, cx, cy, radius, power) {
+    if (radius <= 0 || power <= 0) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const fire = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+    fire.addColorStop(0, 'rgba(255,244,208,' + power + ')');
+    fire.addColorStop(.17, 'rgba(255,176,69,' + power * .91 + ')');
+    fire.addColorStop(.42, 'rgba(255,75,24,' + power * .52 + ')');
+    fire.addColorStop(1, 'rgba(204,55,12,0)');
+    ctx.fillStyle = fire;
+    ctx.fillRect(cx-radius, cy-radius, radius*2, radius*2);
+    ctx.restore();
+}
+
+function advDrawFortressBlast(ctx, img, x, y, w, h, frame, duration, still) {
+    if (!img?.naturalWidth) return;
+    const t = still ? 1 : advFortressClamp(frame / Math.max(1, duration - 1));
+    const shake = (1 - t) ** 1.4 * Math.min(11, h * .025);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    const plate = advFortressCover(ctx, img, x + Math.sin(frame * 1.91) * shake,
+        y + Math.cos(frame * 2.13) * shake * .7, w, h, 12 * (1 - t));
+    const px = plate.x + plate.width * .51, py = plate.y + plate.height * .30;
+    advExplosionGlow(ctx, px, py, h * (.35 + t * .68), (1 - t) ** 1.6 * .92);
+    // Very short ignition flash, followed by the illustrated explosion.
+    const flash = .82 * (1 - advFortressClamp(t / .14)) ** 2;
+    if (flash > 0) {
+        ctx.fillStyle = 'rgba(255,239,205,' + flash + ')';
+        ctx.fillRect(x, y, w, h);
+    }
+    ctx.restore();
+}
+
+function advDrawFortressCollapse(ctx, assets, x, y, w, h, frame, duration, still) {
+    const blast = assets['hir_fortress_blast.webp'];
+    const ruins = assets['hir_fortress_ruins.webp'];
+    const wall = assets['hir_fortress_emerge.webp'];
+    const debris = assets['hir_control_debris.webp'];
+    if (!blast?.naturalWidth) return;
+    const t = still ? 1 : advFortressClamp(frame / Math.max(1, duration - 1));
+    const shake = (1 - t) * Math.sin(Math.PI * advFortressClamp(t / .78)) * Math.min(10, h * .023);
+    const dx = Math.sin(frame * 1.7) * shake, dy = Math.cos(frame * 2.21) * shake * .64;
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    const plate = advFortressCover(ctx, blast, x+dx, y+dy, w, h, Math.ceil(shake + 1));
+    const transition = advFortressEase((t - .04) / .14);
+    if (ruins?.naturalWidth) {
+        ctx.save(); ctx.globalAlpha = transition;
+        advFortressCover(ctx, ruins, x+dx, y+dy, w, h, Math.ceil(shake + 1)); ctx.restore();
+    }
+    const cx = plate.x + plate.width * .52, baseY = plate.y + plate.height * .59;
+    const fw = plate.width * .73, fh = plate.height * .275;
+
+    // Individual sections of the fortress break loose, tilt, and disappear
+    // into their foundation. The final plate is completely destroyed.
+    if (wall?.naturalWidth && transition > 0 && t < .79) {
+        ctx.save();
+        ctx.beginPath(); ctx.rect(x, y, w, Math.max(0, baseY + fh * .10 - y)); ctx.clip();
+        const columns = 7, sy = Math.floor(wall.height * .38), sh = wall.height - sy;
+        for (let k = 0; k < columns; k++) {
+            const center = (columns - 1) / 2, side = Math.sign(k - center) || 1;
+            const delay = .14 + Math.abs(k-center) * .044 + .045 * advFortressRand(k + 421);
+            const progress = advFortressEase((t - delay) / .46);
+            if (progress >= 1) continue;
+            const sw = wall.width / columns, secW = fw / columns;
+            const left = cx - fw / 2 + k * secW;
+            const px = left + secW / 2 + side * progress * secW * .28;
+            const py = baseY + fh * (progress * 1.22);
+            ctx.save(); ctx.translate(px, py); ctx.rotate(side * progress * (.16 + .17 * advFortressRand(k + 57)));
+            ctx.globalAlpha = transition * (1 - advFortressEase((progress - .72) / .28));
+            ctx.drawImage(wall, k * sw, sy, sw, sh, -secW/2, -fh, secW + .8, fh);
+            ctx.restore();
+        }
+        ctx.restore();
+    }
+
+    // Multiple bursts start near the center and run down the broken walls.
+    for (let k = 0; k < 7; k++) {
+        const begin = .025 + k * .077;
+        const phase = (t - begin) / .24;
+        if (phase < 0 || phase > 1) continue;
+        const px = cx + (advFortressRand(k + 43) - .5) * fw * .87;
+        const py = baseY - fh * (.71 - .50 * (k / 6));
+        const power = Math.sin(Math.PI * phase) * (1 - .32 * t);
+        advExplosionGlow(ctx, px, py, Math.max(30, h * (.1 + phase * .27)), power);
+    }
+    const ignition = .92 * Math.exp(-(((t - .085) / .044) ** 2));
+    if (ignition > .01) {
+        ctx.fillStyle = 'rgba(255,231,196,' + ignition + ')'; ctx.fillRect(x, y, w, h);
+    }
+
+    // Expanding smoke, dust, and ejected debris hide the lower foundation
+    // while leaving the falling wall tops visible above the smoke.
+    for (let k = 0; k < 32; k++) {
+        const start = .10 + (k % 11) * .029, age = (t - start) / .76;
+        if (age <= 0 || age >= 1) continue;
+        const dir = k % 2 ? 1 : -1;
+        const px = cx + dir * fw * (.05 + advFortressRand(k+700) * .43) * (.78 + age*.45);
+        const py = baseY - h * (.015 + age * (.08 + advFortressRand(k+714) * .19));
+        const radius = h * (.037 + advFortressRand(k+727) * .045) * (.75 + age * 2.2);
+        const opacity = Math.sin(Math.PI * age) * (.45 + .16 * advFortressRand(k+677));
+        const fog = ctx.createRadialGradient(px, py, 0, px, py, radius);
+        fog.addColorStop(0, 'rgba(113,100,104,' + opacity + ')');
+        fog.addColorStop(.48, 'rgba(111,95,104,' + opacity * .72 + ')');
+        fog.addColorStop(1, 'rgba(95,81,92,0)');
+        ctx.fillStyle = fog; ctx.fillRect(px-radius, py-radius, radius*2, radius*2);
+    }
+    for (let k = 0; k < 27; k++) {
+        const a = (t - .13 - (k % 8) * .031) / .54;
+        if (a <= 0 || a >= 1) continue;
+        const dir = k % 2 ? 1 : -1;
+        const px = cx + dir * fw * (.1 + advFortressRand(k+911) * .44) * (.65 + .72*a);
+        const py = baseY - fh * .45 - Math.sin(Math.PI*a) * h * (.09 + advFortressRand(k+923) * .22) + h*a*.12;
+        const size = Math.min(w,h) * (.027 + advFortressRand(k+960)*.071);
+        advDrawDebrisPiece(ctx, debris, k % 6, px, py, size, k*.54 + dir*a*4, (1-a)**.5);
+    }
+    ctx.restore();
+}
+
 function advDrawMissilePass(ctx, img, x, y, w, h, frame, duration) {
     if (!img || !img.naturalWidth) return;
     const t = Math.max(0, Math.min(1, frame / Math.max(1, duration)));
@@ -413,9 +574,29 @@ function advDrawMissilePass(ctx, img, x, y, w, h, frame, duration) {
     ctx.restore();
 }
 
-function advDrawFlightActor(ctx, img, x, y, w, h, frame, duration, exiting, still) {
+// The red phone is tethered to the waist when both hands are occupied.
+// Its local attachment points follow the exact sprite transform, including
+// the camera pass, so existing artwork and the character's proportions stay intact.
+const advFlightPhoneAnchors = Object.freeze({
+    'hir_flight_angry.webp': [.468, .538, .137],
+    'hir_flight_front_00.webp': [.735, .513, .128],
+    'hir_flight_front_01.webp': [.735, .513, .128],
+    'hir_flight_front_02.webp': [.735, .513, .128],
+    'hir_flight_scout.webp': [.735, .514, .128]
+});
+function advDrawFlightPhone(ctx, phone, key, rect, x, y, w, h) {
+    const anchor = advFlightPhoneAnchors[key];
+    if (!anchor || !phone?.naturalWidth || !rect) return;
+    const ph = rect.height * anchor[2], pw = ph * phone.width / phone.height;
+    const px = rect.x + rect.width * anchor[0] - pw * .5;
+    const py = rect.y + rect.height * anchor[1];
+    if (px + pw < x || px > x + w || py + ph < y || py > y + h) return;
+    ctx.drawImage(phone, px, py, pw, ph);
+}
+
+function advDrawFlightActor(ctx, img, x, y, w, h, frame, duration, exiting, still, entering = false, phone = null, key = null) {
     if (!img?.naturalWidth || img.height <= 0 || w <= 0 || h <= 0) return;
-    const rect = advFlightBounds(img, x, y, w, h, frame, duration, exiting, still);
+    const rect = advFlightBounds(img, x, y, w, h, frame, duration, exiting, still, entering);
     if (rect.gone) return;
     ctx.save();
     ctx.beginPath();
@@ -424,6 +605,7 @@ function advDrawFlightActor(ctx, img, x, y, w, h, frame, duration, exiting, stil
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, rect.x, rect.y, rect.width, rect.height);
+    advDrawFlightPhone(ctx, phone, key, rect, x, y, w, h);
     ctx.restore();
 }
 
@@ -431,6 +613,8 @@ function advDrawFlightActor(ctx, img, x, y, w, h, frame, duration, exiting, stil
 // around the head until the visible frame is occluded, and the second shot
 // starts equally close from behind before receding toward screen center.
 const advFlightPassEffects = new Set(['flightApproach', 'flightRecede']);
+const advLockedCinematicEffects = new Set(['flightApproach', 'flightRecede', 'flightEnterLeft', 'flightExitRight', 'missilePass', 'fortressRise', 'fortressBlast', 'fortressCollapse']);
+const advAutoBackgroundEffects = new Set(['fortressRise', 'fortressBlast', 'fortressCollapse']);
 
 function advFlightPassBounds(img, x, y, w, h, frame, duration, effect, cloudClock, still) {
     const approaching = effect === 'flightApproach';
@@ -472,7 +656,7 @@ function advFlightPassBounds(img, x, y, w, h, frame, duration, effect, cloudCloc
     };
 }
 
-function advDrawFlightPass(ctx, img, x, y, w, h, frame, duration, effect, cloudClock, still) {
+function advDrawFlightPass(ctx, img, x, y, w, h, frame, duration, effect, cloudClock, still, phone = null, key = null) {
     if (!img?.naturalWidth || img.height <= 0 || w <= 0 || h <= 0) return;
     const rect = advFlightPassBounds(img, x, y, w, h, frame, duration, effect, cloudClock, still);
     if (rect.gone) return;
@@ -494,6 +678,7 @@ function advDrawFlightPass(ctx, img, x, y, w, h, frame, duration, effect, cloudC
         const sh = (bottom - top) / rect.height * img.height;
         ctx.drawImage(img, sx, sy, Math.min(sw, img.width - sx), Math.min(sh, img.height - sy), left, top, right - left, bottom - top);
     }
+    advDrawFlightPhone(ctx, phone, key, rect, x, y, w, h);
     ctx.restore();
 }
 
@@ -762,14 +947,18 @@ class ADVManager {
         this.bgEffectTimer = 0;
         this.visualTimer = 0;
         this.cloudTimer = 0;
+        this.debrisTimer = 0;
         this.audioCtx = null; 
     }
 
     loadImages(images) {
         // The fortress shot is a layered illustration. Include its animation
         // plates for the game as well as the scenario editor's preview.
-        const layers = images.includes('hir_fortress_rise.webp')
-            ? ['hir_fortress_ground.webp', 'hir_fortress_emerge.webp'] : [];
+        const layers = [];
+        if (images.includes('hir_fortress_rise.webp')) layers.push('hir_fortress_ground.webp', 'hir_fortress_emerge.webp');
+        if (images.includes('hir_fortress_blast.webp')) layers.push('hir_fortress_ruins.webp', 'hir_fortress_emerge.webp', 'hir_control_debris.webp');
+        if (images.includes('hir_control.webp')) layers.push('hir_control_debris.webp');
+        if (images.some(key => Object.hasOwn(advFlightPhoneAnchors, key))) layers.push('hir_flight_phone_prop.webp');
         const sources = [...images, ...layers].flatMap(key => advCustomPose.has(key) ? [key, 'poses/' + key] : [key]);
         return Promise.all([...new Set(sources)].map(name => {
             if (!this.imageRequests.has(name)) {
@@ -800,6 +989,7 @@ class ADVManager {
         }
         this.currentScenario = scenarioData;
         this.cloudTimer = 0;
+        this.debrisTimer = 0;
         this.dialogueLayouts = advDialogueLayouts(scenarioData, this.routeId ?? window.selectedCharId);
         this.isActive = true;
         this.onComplete = onCompleteCallback;
@@ -815,6 +1005,8 @@ class ADVManager {
         clearTimeout(this.transitionTimeout);
         const previous = this.currentScenario[this.index];
         const incoming = this.currentScenario[index];
+        if (index !== this.index + 1 || incoming?.effect !== 'fallingDebris' ||
+            previous?.effect !== 'fallingDebris' || previous?.bg !== incoming.bg) this.debrisTimer = 0;
         // Preserve both cloud movement and the flying sprite's hover phase
         // across consecutive dialogue cuts using the same sky layers.
         if (index !== this.index + 1 || !incoming?.cloudSprite ||
@@ -840,7 +1032,7 @@ class ADVManager {
         const cut = this.currentScenario[this.index];
         // Keep cinematic actions intact even if the player taps during
         // the automatic action. The game's separate skip action is unchanged.
-        if ((advFlightPassEffects.has(cut?.effect) || ['missilePass', 'fortressRise'].includes(cut?.effect)) && cut.advanceMode === 'auto' &&
+        if (advLockedCinematicEffects.has(cut?.effect) && cut.advanceMode === 'auto' &&
             this.visualTimer < advEffectFrames(cut) + (cut.delay ?? 0)) return;
         if (this.page + 1 < this.pageCount) {
             clearTimeout(this.transitionTimeout);
@@ -999,12 +1191,30 @@ class ADVManager {
             shakeY = (Math.random() - 0.5) * amplitude;
         }
 
+        if (!still && currentMsg.effect === 'fallingDebris') {
+            const clock = this.debrisTimer;
+            const tremor = 3.5 + 2.5 * (.5 + .5 * Math.sin(clock * .037));
+            shakeX = Math.sin(clock * 1.73) * tremor;
+            shakeY = Math.cos(clock * 2.29) * tremor * .65;
+        }
+
         let slideX = 0;
         if (!still && currentMsg.effect === 'slideOutLeft' && !exitFrames) {
             slideX = (currentMsg.effectFrames === undefined ? -15 * (frame + 1) : -gameWidth * 1.25 * progress) * strength;
         }
 
-        if (currentMsg.bg === 'hir_fortress_rise.webp') {
+        if (currentMsg.bg === 'hir_fortress_blast.webp' && currentMsg.effect === 'fortressCollapse') {
+            advDrawFortressCollapse(ctx, this.assets, gameX, gameY, gameWidth, visualAreaHeight, frame, duration, still);
+            if (!still && this.audio && [Math.round(duration * .22), Math.round(duration * .48)].includes(frame))
+                window.soundManager?.playSE('smallb');
+        } else if (currentMsg.bg === 'hir_fortress_blast.webp' && currentMsg.effect === 'fortressBlast') {
+            advDrawFortressBlast(ctx, this.assets[currentMsg.bg], gameX, gameY, gameWidth, visualAreaHeight, frame, duration, still);
+        } else if (currentMsg.effect === 'fallingDebris' && this.assets[currentMsg.bg]?.naturalWidth) {
+            ctx.save();
+            ctx.beginPath(); ctx.rect(gameX, gameY, gameWidth, visualAreaHeight); ctx.clip();
+            advFortressCover(ctx, this.assets[currentMsg.bg], gameX + shakeX, gameY + shakeY, gameWidth, visualAreaHeight, 8);
+            ctx.restore();
+        } else if (currentMsg.bg === 'hir_fortress_rise.webp') {
             const animated = currentMsg.effect === 'fortressRise';
             advDrawFortressScene(ctx, this.assets, gameX, gameY, gameWidth, visualAreaHeight,
                 frame, duration, still || !animated);
@@ -1181,12 +1391,20 @@ class ADVManager {
             const flightImg = this.assets[currentMsg.flightSprite];
             if (advFlightPassEffects.has(currentMsg.effect)) {
                 advDrawFlightPass(ctx, flightImg, gameX, gameY, gameWidth, visualAreaHeight,
-                    frame, duration, currentMsg.effect, this.cloudTimer, still);
+                    frame, duration, currentMsg.effect, this.cloudTimer, still,
+                    this.assets['hir_flight_phone_prop.webp'], currentMsg.flightSprite);
             } else {
+                const entering = currentMsg.effect === 'flightEnterLeft';
+                const exiting = currentMsg.effect === 'flightExitRight';
                 advDrawFlightActor(ctx, flightImg, gameX, gameY, gameWidth, visualAreaHeight,
-                    currentMsg.cloudSprite && currentMsg.effect !== 'flightExitRight' ? this.cloudTimer : frame,
-                    duration, currentMsg.effect === 'flightExitRight', still);
+                    currentMsg.cloudSprite && !exiting && !entering ? this.cloudTimer : frame,
+                    duration, exiting, still, entering, this.assets['hir_flight_phone_prop.webp'], currentMsg.flightSprite);
             }
+        }
+
+        if (currentMsg.effect === 'fallingDebris') {
+            advDrawFallingDebris(ctx, this.assets['hir_control_debris.webp'], gameX, gameY, gameWidth, visualAreaHeight,
+                still ? 70 : this.debrisTimer);
         }
 
         if (currentMsg.effect === 'magicCutin') {
@@ -1252,7 +1470,7 @@ class ADVManager {
                     ctx.fillText((this.page + 1) + ' / ' + this.pageCount, right - 24, indicatorY + 1);
                     ctx.restore();
                 }
-                if (exitFrames ? currentMsg.advanceMode === 'manual' || (!this.autoPlay && currentMsg.advanceMode !== 'auto') : backgroundOnly ? !this.autoPlay || currentMsg.advanceMode === 'manual' : !currentMsg.visualFrames && currentMsg.advanceMode !== 'auto' && (!this.autoPlay || currentMsg.advanceMode === 'manual')) {
+                if (exitFrames ? currentMsg.advanceMode === 'manual' || (!this.autoPlay && currentMsg.advanceMode !== 'auto') : backgroundOnly ? currentMsg.advanceMode === 'manual' || (!this.autoPlay && currentMsg.advanceMode !== 'auto') : !currentMsg.visualFrames && currentMsg.advanceMode !== 'auto' && (!this.autoPlay || currentMsg.advanceMode === 'manual')) {
                     ctx.strokeStyle = '#78e3e6';
                     ctx.lineWidth = 1.8;
                     ctx.lineCap = 'round';
@@ -1359,13 +1577,14 @@ class ADVManager {
             }
             if (currentMsg.cloudSprite) this.cloudTimer += advFlightPassEffects.has(currentMsg.effect) ? 2.1 : 1;
             this.visualTimer++;
+            if (effect === 'fallingDebris') this.debrisTimer++;
             if (backgroundOnly) {
                 // Legacy visualFrames describes the animation, never permission to leave the image.
                 const end = Math.max(currentMsg.visualFrames ?? 0, currentMsg.effectFrames ?? 0,
                     effect ? duration * (flashBack ? 2 : 1) : 0,
                     currentMsg.maskBg ? currentMsg.maskDelay ?? (effect === 'stripeFade' ? 72 : 90) : 0,
                     currentMsg.flyby ? 40 : 0, currentMsg.missileTurn ? 85 : 0) + (currentMsg.delay ?? 0);
-                if (effect === 'fortressRise' && currentMsg.advanceMode === 'auto' && !this.holdCut &&
+                if (advAutoBackgroundEffects.has(effect) && currentMsg.advanceMode === 'auto' && !this.holdCut &&
                     this.visualTimer >= advEffectFrames(currentMsg) + (currentMsg.delay ?? 0)) {
                     this.next();
                 } else if (this.autoPlay && currentMsg.advanceMode !== 'manual' && frame >= end

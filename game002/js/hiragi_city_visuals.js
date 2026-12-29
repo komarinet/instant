@@ -437,8 +437,8 @@
                 if (!boss || boss.isHidden) return;
                 const frame = boss.riseFrame;
                 const reveal = riseProgress(frame);
-                const death = boss.isDying ? boss.deathTimer / 48 : 0;
-                model.visible = reveal > 0 && death < 0.88;
+                const death = boss.isDying ? clamp(boss.deathTimer / 180) : 0;
+                model.visible = reveal > 0 && death < 1;
                 model.position.y = -74 * (1 - reveal) - death * 14;
                 if (pulse) {
                     const ignition = clamp((frame - 60) / 58);
@@ -595,15 +595,15 @@
         if (!three) {
             const image = boss.advManager?.assets?.[boss.imgSrc];
             const reveal = riseProgress(boss.riseFrame);
-            const death = boss.isDying ? boss.deathTimer / 48 : 0;
-            if (image?.naturalWidth && reveal > 0 && death < 0.95) {
+            const death = boss.isDying ? clamp(boss.deathTimer / 180) : 0;
+            if (image?.naturalWidth && reveal > 0 && death < 1) {
                 const width = boss.size * 2;
                 const height = width * image.naturalHeight / image.naturalWidth;
                 ctx.save();
                 ctx.beginPath();
                 ctx.rect(-width, -height, width * 2, height * 1.5);
                 ctx.clip();
-                ctx.globalAlpha *= 1 - death;
+                ctx.globalAlpha *= 1 - death * .35;
                 ctx.drawImage(image, -width / 2, height * (0.5 - reveal) + death * 15, width, height);
                 ctx.restore();
             }

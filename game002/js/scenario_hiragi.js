@@ -1,4 +1,4 @@
-const VER_SCENARIO_HIRAGI = "0.3.7";
+const VER_SCENARIO_HIRAGI = "0.3.8";
 
 scenarios.hiragi = (() => {
     const witch = 'hiragi01.webp';
@@ -47,7 +47,7 @@ scenarios.hiragi = (() => {
             { bg: "bluesky.webp", character: witch, spriteIndex: 8, missileTurn: false, speaker: "柊 千華", text: "軍用ミサイルね。北北東、距離200か" },
             { bg: "hir_flight_bg.webp", flightSprite: "hir_flight_angry.webp", speaker: "柊 千華", text: "待ってなさい！\n今すぐ懲らしめてやるんだから！" },
             { bg: "hir_flight_bg.webp", flightSprite: "hir_flight_angry.webp", effect: "flightExitRight", effectFrames: 42, advanceMode: "auto", sound: "hir_whoosh" },
-            { bg: "bluesky.webp", cloudSprite: "hir_cloud_wisp.webp", flightSprite: "hir_flight_front_00.webp", speaker: "柊 千華", text: "そういえば。俊基に無事だって伝えないと" },
+            { bg: "bluesky.webp", cloudSprite: "hir_cloud_wisp.webp", flightSprite: "hir_flight_front_phone.webp", speaker: "柊 千華", text: "そういえば。俊基に無事だって伝えないと" },
             { bg: "bluesky.webp", cloudSprite: "hir_cloud_wisp.webp", flightSprite: "hir_flight_front_01.webp", speaker: "柊 千華", text: "ま、あとでいっか！" },
             { bg: "bluesky.webp", cloudSprite: "hir_cloud_wisp.webp", flightSprite: "hir_flight_front_02.webp", speaker: "柊 千華", text: "待ってなさいよ！　犯人め！" },
             { bg: "bluesky.webp", cloudSprite: "hir_cloud_wisp.webp", flightSprite: "hir_flight_front_02.webp", effect: "flightApproach", effectFrames: 38, advanceMode: "auto" },
@@ -81,15 +81,17 @@ scenarios.hiragi = (() => {
                 { bg: 'hir_fortress_rise.webp', speaker: 'AI', text: '目標、魔女一体。殲滅します。' }
             ],
             post_stg: [
-                { bg: flight, place: 'City Sky', speaker: '柊', text: 'ふう……やっば！　早く行かないと！' },
-                { bg: sky, flyby: true, sound: 'hir_whoosh', visualFrames: 40 },
-                { ...sokolovLine(1, '……様に連絡……を……'), place: 'Control Room', bgm: 'dark' },
-                { bg: control, character: sokolov, spriteIndex: 1, item: receiver, speaker: 'AI', text: '連絡いたしました。ゆっくりお休み下さい。' },
-                sokolovLine(1, 'ありがとう、優しいな。'),
-                { bg: control, item: receiver, speaker: 'AI', text: '永遠に……' },
-                sokolovLine(1, 'え？'),
-                { bg: 'hir_fortress_blast.webp', place: 'City', bgm: 'stop', effect: 'shake', sound: 'smallb', visualFrames: 58 },
-                { bg: flight, place: 'Sky', speaker: '柊', text: 'はー、ちこくちこく〜。' }
+                { ...sokolovLine(1, '・・・様に連絡・・・を・・・'), place: 'Control Room', bgm: 'dark', effect: 'fallingDebris', sound: 'smallb' },
+                { bg: control, character: sokolov, spriteIndex: 1, item: receiver, itemPosition: 'right', itemScale: 80, speaker: 'AI', text: '連絡しました・・・', effect: 'fallingDebris' },
+                { ...sokolovLine(1, 'ありがとう・・・'), effect: 'fallingDebris' },
+                { bg: control, character: sokolov, spriteIndex: 1, item: receiver, itemPosition: 'right', itemScale: 80, speaker: 'AI', text: '永遠に・・・', effect: 'fallingDebris' },
+                { ...sokolovLine(1, 'え？'), effect: 'fallingDebris' },
+                { bg: 'hir_fortress_blast.webp', place: 'City', bgm: 'stop', effect: 'fortressBlast', effectFrames: 72, advanceMode: 'auto', sound: 'smallb' },
+                { bg: 'hir_fortress_blast.webp', flightSprite: 'hir_flight_side_relief.webp', effect: 'flightEnterLeft', effectFrames: 48, advanceMode: 'auto', sound: 'hir_whoosh', place: 'City Sky' },
+                { bg: 'hir_fortress_blast.webp', flightSprite: 'hir_flight_side_relief.webp', speaker: '柊', text: 'ふう・・・うっとおしかった・・・' },
+                { bg: 'hir_fortress_blast.webp', flightSprite: 'hir_flight_side_phone.webp', speaker: '柊', text: 'やっば！　こんな時間じゃん！\n遅刻するーーーー！' },
+                { bg: 'hir_fortress_blast.webp', flightSprite: 'hir_flight_side_phone.webp', effect: 'flightExitRight', effectFrames: 48, advanceMode: 'auto', sound: 'hir_whoosh' },
+                { bg: 'hir_fortress_blast.webp', place: 'City', effect: 'fortressCollapse', effectFrames: 192, advanceMode: 'auto', sound: 'smallb' }
             ]
         }
     };
