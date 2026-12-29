@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.54";
+const VER_ADV = "0.4.55";
 
 // Pixels measured on the transparent full-length portraits.
 const advCast = Object.freeze({
@@ -58,6 +58,11 @@ function advPortraitGrid(key) {
 // Frame zero normally uses the same artist's pose as the expression sheet.
 // Sokolov's revised 00 and unchanged 01 share one sprite sheet.
 const advCustomPose = new Set();
+// Per-expression framing corrections; preserve the character scale and bottom anchor.
+// Hiragi 04/10 lean forward and 12 bows: keep their original pose height.
+const advFrameScale = Object.freeze({
+    hiragi01: Object.freeze({ 5: 1.03, 6: 1.04, 8: 1.07 }),
+});
 function advFrame(key, index, image, custom) {
     const id = key.replace(/\.webp$/, '');
     const base = advVariants[id] ?? id;
@@ -71,7 +76,7 @@ function advFrame(key, index, image, custom) {
     const sy = Math.floor(Math.floor(index / cols) * image.height / rows) + 3;
     const sWidth = Math.floor(image.width / cols) - 2;
     const sHeight = Math.floor(image.height / rows) - (['igari02','kagami'].includes(id) ? 19 : 4);
-    return { img: image, sx, sy, sWidth, sHeight, cm: visible / (1 - (advCrown[base] ?? .08)) };
+    return { img: image, sx, sy, sWidth, sHeight, cm: visible / (1 - (advCrown[base] ?? .08)) * (advFrameScale[id]?.[index] ?? 1) };
 }
 
 const advSpeakers = [
