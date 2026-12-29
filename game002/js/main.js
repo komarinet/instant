@@ -1,4 +1,4 @@
-import { GAME_VERSION, combatImages, fighterImages, imagesToPreload3D } from './config.js?v=0125';
+import { GAME_VERSION, combatImages, fighterImages, imagesToPreload3D } from './config.js?v=0130';
 import { soundManager } from './audio.js';
 import * as ui from './ui.js';
 import * as st from './soundtrack.js';
@@ -206,14 +206,14 @@ window.startGame = async function(stageNum) {
     const coast = selectedCharId === 'hiragi' && stageNum === 1 && typeof THREE !== 'undefined'
         ? import('./hiragi-coast.js?v=0125').then(m => m.preload()).catch(() => null)
         : null;
-    await Promise.all([prepareStage(selectedCharId, stageNum), prepareBackground(), coast && Promise.race([coast, new Promise(resolve => setTimeout(resolve, 6500))])]);
+    await Promise.all([selectedCharId === 'hiragi' && stageNum === 2 ? window.IceVisuals.preload() : null, prepareStage(selectedCharId, stageNum), prepareBackground(), coast && Promise.race([coast, new Promise(resolve => setTimeout(resolve, 6500))])]);
     if (request !== stageRequest) return;
     if (selectedCharId === 'hiragi' && !getGlobal('scenarios', {}).hiragi?.[stageNum]?.stgId) {
         gameState = 'UI';
         window.changeScreen('char-select-screen');
         return;
     }
-    if (selectedCharId === 'hiragi') bgManager3D?.prepareHiragiCity(advManager.assets);
+    if (selectedCharId === 'hiragi' && stageNum === 1) bgManager3D?.prepareHiragiCity(advManager.assets);
     executeStart(stageNum);
 };
 
@@ -304,6 +304,8 @@ function init() {
     resizeCanvas();
 
     soundManager.init();
+    soundManager.bgm.stage_hiragi_ice = soundManager.bgm.stage_hiragi;
+    soundManager.bgm.boss_hiragi_ice = soundManager.bgm.boss_hiragi;
     ui.updatePreview(safeChars, selectedCharId);
     ui.initStageListTexts(selectedCharId);
     soundManager.playBGM('title');
@@ -581,7 +583,9 @@ function handleStgPlay() {
 
 function handleStageClearText() {
     const ruins = stgManager?.stgId === 'hiragi_city' && advManager.assets['hir_fortress_ruins.webp'];
-    if (ruins?.naturalWidth) {
+    if (stgManager?.stgId === 'hiragi_ice') {
+        stgManager.config.drawBackground(stgManager, ctx, canvas.width/dpr, canvas.height/dpr);
+    } else if (ruins?.naturalWidth) {
         const w = canvas.width / dpr, h = canvas.height / dpr;
         const scale = Math.max(w / ruins.width, h / ruins.height);
         ctx.drawImage(ruins, (w - ruins.width * scale) / 2, (h - ruins.height * scale) / 2, ruins.width * scale, ruins.height * scale);
@@ -620,7 +624,7 @@ function handleTransitionFade() {
             const resTitle = document.getElementById('result-title');
             if (resTitle) {
                 resTitle.innerHTML = selectedCharId === 'hiragi'
-                    ? "STAGE 1 CLEAR!<br><span style='font-size:0.5em;color:#fff;'>つづく</span>"
+                    ? "STAGE 2 CLEAR!<br><span style='font-size:0.5em;color:#fff;'>つづく</span>"
                     : "ALL CLEAR!<br><br><span style='font-size:0.5em;color:#fff;'>制作 komarinet<br>thank you for playing</span>";
                 resTitle.style.color = "#00ffff";
             }
@@ -669,13 +673,13 @@ function loop(timestamp) {
             break;
 
         case 'PRE_STG_DIALOGUE':
-            if (stgManager?.introFlightComplete) {
+            if (stgManager?.introFlightComplete || stgManager?.stgId === 'hiragi_ice') {
                 advManager.draw(ctx, canvas, false);
                 break;
             }
             // Other routes retain their existing transparent battle dialogue.
         case 'MID_STG_ADV':
-            if (gameState === 'MID_STG_ADV' && stgManager?.stgId === 'hiragi_city') {
+            if (gameState === 'MID_STG_ADV' && ['hiragi_city', 'hiragi_ice'].includes(stgManager?.stgId)) {
                 advManager.draw(ctx, canvas, false);
                 break;
             }
@@ -696,7 +700,7 @@ function loop(timestamp) {
             break;
             
         case 'POST_STG_DIALOGUE':
-            if (stgManager?.stgId === 'hiragi_city') {
+            if (['hiragi_city', 'hiragi_ice'].includes(stgManager?.stgId)) {
                 advManager.draw(ctx, canvas, false);
                 break;
             }

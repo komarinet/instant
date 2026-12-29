@@ -1,4 +1,4 @@
-const VER_SCENARIO_HIRAGI = "0.3.8";
+const VER_SCENARIO_HIRAGI = "0.4.0";
 
 scenarios.hiragi = (() => {
     const witch = 'hiragi01.webp';
@@ -12,6 +12,15 @@ scenarios.hiragi = (() => {
     const witchLine = (bg, spriteIndex, text) => ({ bg, character: witch, isRight: true, spriteIndex, speaker: '柊', text });
     const sokolovLine = (spriteIndex, text, speaker = 'ソコロフ') => ({
         bg: control, character: sokolov, spriteIndex, speaker, text
+    });
+
+    const polar = (pose, text, extra = {}) => ({
+        bg: 'ice_sea.webp', place: 'Arctic Ocean', speaker: '柊', text,
+        flightSprite: 'hir_flight_' + pose + '.webp', ...extra
+    });
+    const stranger = (text, extra = {}) => ({
+        bg: 'ice_sea.webp', place: 'Arctic Ocean', speaker: '？？？', text,
+        flightSprite: 'ice_king.webp', ...extra
     });
 
     return {
@@ -92,6 +101,36 @@ scenarios.hiragi = (() => {
                 { bg: 'hir_fortress_blast.webp', flightSprite: 'hir_flight_side_phone.webp', speaker: '柊', text: 'やっば！　こんな時間じゃん！\n遅刻するーーーー！' },
                 { bg: 'hir_fortress_blast.webp', flightSprite: 'hir_flight_side_phone.webp', effect: 'flightExitRight', effectFrames: 48, advanceMode: 'auto', sound: 'hir_whoosh' },
                 { bg: 'hir_fortress_blast.webp', place: 'City', effect: 'fortressCollapse', effectFrames: 192, advanceMode: 'auto', sound: 'smallb' }
+            ]
+        },
+        2: {
+            stgId: 'hiragi_ice',
+            pre_stg: [
+                polar('front_02', 'あーもう、北極ルート失敗したぁ', { bgm: 'stage_hiragi' }),
+                polar('front_02', '前、見えないじゃない'),
+                polar('front_00', '', { effect: 'shake', sound: 'smallb', visualFrames: 32, effectFrames: 32, advanceMode: 'auto', bgm: 'stop' }),
+                polar('front_00', 'えっ、何？'),
+                stranger('我が縄張りを横切るのは誰だ？', { bgm: 'dark' }),
+                polar('front_02', '逆にアンタ誰よ'),
+                stranger('・・・我を知らぬか。良かろう'),
+                stranger('そのまま朽ち、消えるがいい！', { effect: 'shake' }),
+                { bg: 'ice_host.webp', effect: 'flashWhite', sound: 'hir_whoosh', visualFrames: 90, effectFrames: 24, advanceMode: 'auto' },
+                { bg: 'ice_host.webp', speaker: '柊', text: 'あれ？　なんか逆鱗触れちゃった？' },
+                polar('front_01', '困ったなー。急いでるのに', { bgm: 'stop' })
+            ],
+            mid_stg: [
+                stranger('眷属を全て倒すか。貴様、何者だ', { bgm: 'dark' }),
+                polar('front_02', '人の名前聞く前に自分が名乗りなさい\n礼儀でしょー？'),
+                stranger('・・・貴様に礼を教えられるいわれなどない'),
+                polar('front_01', 'あっそ。お互い名乗らずいきましょ'),
+                polar('front_01', 'そのほうが後腐れないもの'),
+                stranger('最後まで無礼な・・・思い知れ', { effect: 'shake', bgm: 'stop' })
+            ],
+            post_stg: [
+                polar('front_phone', 'やっば！　今何時・・・！？'),
+                polar('side_phone', 'やばい・・・完全に怒られる'),
+                polar('angry', '全速力ううううう', { effect: 'shake' }),
+                polar('angry', '', { effect: 'flightExitRight', effectFrames: 45, advanceMode: 'auto', sound: 'hir_whoosh' })
             ]
         }
     };

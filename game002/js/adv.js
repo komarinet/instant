@@ -1387,7 +1387,7 @@ class ADVManager {
                 still ? duration * .46 : frame, duration);
         }
 
-        if (currentMsg.flightSprite) {
+        if (currentMsg.flightSprite && currentMsg.flightSprite !== 'ice_king.webp') {
             const flightImg = this.assets[currentMsg.flightSprite];
             if (advFlightPassEffects.has(currentMsg.effect)) {
                 advDrawFlightPass(ctx, flightImg, gameX, gameY, gameWidth, visualAreaHeight,
@@ -1402,6 +1402,10 @@ class ADVManager {
             }
         }
 
+        if (currentMsg.bg?.startsWith('ice_')) {
+            window.IceVisuals.dialogue(ctx, currentMsg, this.assets, gameX, gameY,
+                gameWidth, visualAreaHeight, still ? 0 : performance.now()/16.667);
+        }
         if (currentMsg.effect === 'fallingDebris') {
             advDrawFallingDebris(ctx, this.assets['hir_control_debris.webp'], gameX, gameY, gameWidth, visualAreaHeight,
                 still ? 70 : this.debrisTimer);
@@ -1584,8 +1588,8 @@ class ADVManager {
                     effect ? duration * (flashBack ? 2 : 1) : 0,
                     currentMsg.maskBg ? currentMsg.maskDelay ?? (effect === 'stripeFade' ? 72 : 90) : 0,
                     currentMsg.flyby ? 40 : 0, currentMsg.missileTurn ? 85 : 0) + (currentMsg.delay ?? 0);
-                if (advAutoBackgroundEffects.has(effect) && currentMsg.advanceMode === 'auto' && !this.holdCut &&
-                    this.visualTimer >= advEffectFrames(currentMsg) + (currentMsg.delay ?? 0)) {
+                if ((advAutoBackgroundEffects.has(effect) || currentMsg.bg === 'ice_host.webp') && currentMsg.advanceMode === 'auto' && !this.holdCut &&
+                    this.visualTimer >= (currentMsg.bg === 'ice_host.webp' ? currentMsg.visualFrames : advEffectFrames(currentMsg)) + (currentMsg.delay ?? 0)) {
                     this.next();
                 } else if (this.autoPlay && currentMsg.advanceMode !== 'manual' && frame >= end
                     && ++this.autoFrames >= 120) this.next();

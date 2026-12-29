@@ -313,6 +313,11 @@ class BGManager3D {
             }
         }
 
+        if (this.stageKey === 'hiragi_ice') {
+            // The arctic mesh has its own renderer on the combat layer.
+            requestAnimationFrame(ts => this.loop(ts));
+            return;
+        }
         if (this.stageKey === "hiragi" && window.createUnderworld) {
             this.underworld ??= window.createUnderworld(THREE, this.textures.ground2);
             this.underworld(this.renderer, window.getBattleStage?.());

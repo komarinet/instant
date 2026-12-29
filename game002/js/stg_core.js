@@ -349,7 +349,7 @@ class STGManager {
                 }
             });
             
-            const hiragiCenter = this.stgId === 'hiragi_city';
+            const hiragiCenter = this.player.id === 'hiragi';
             const bodyHit = hiragiCenter && e.hitHalfWidth
                 ? Math.abs(e.x - this.player.x) < e.hitHalfWidth && Math.abs(e.y - this.player.y) < e.hitHalfHeight
                 : Math.hypot(e.x - this.player.x, e.y - this.player.y) <
@@ -363,7 +363,7 @@ class STGManager {
         this.enemies = this.enemies.filter(e => e.alive);
         
         for (let eb of this.enemyBullets) {
-            const hitRadius = this.stgId === 'hiragi_city' ? eb.size : (eb.size + this.player.size) / 2;
+            const hitRadius = this.player.id === 'hiragi' ? eb.size : (eb.size + this.player.size) / 2;
             if (!protectPlayer && eb.alive && !this.player.isEntering && this.player.invincibleTimer === 0 &&
                 Math.hypot(eb.x - this.player.x, eb.y - this.player.y) < hitRadius) {
                 eb.alive = false; this.player.hp--; this.player.invincibleTimer = 180;
