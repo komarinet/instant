@@ -72,8 +72,8 @@ scenarios.hiragi = (() => {
                 { bg: control, character: shadow, speaker: '？？？', text: 'げ、撃退はできるんだろうな？' },
                 { bg: control, item: receiver, speaker: 'AI', text: 'もちろんです。\n迎撃を開始します' },
                 { bg: 'hir_harbor_sky.webp', cloudSprite: 'hir_cloud_wisp.webp', cloudPlateStill: true, flightSprite: 'hir_flight_front_00.webp', place: 'Harbor Sky', effect: 'missilePass', effectFrames: 40, advanceMode: 'auto', sound: 'missile_pass', bgm: 'stop' },
-                { bg: 'hir_harbor_sky.webp', cloudSprite: 'hir_cloud_wisp.webp', cloudPlateStill: true, flightSprite: 'hir_flight_front_pale.webp', place: 'Harbor Sky', speaker: '柊', text: 'うわっ、ミサイル！？' },
-                { bg: 'hir_harbor_sky.webp', cloudSprite: 'hir_cloud_wisp.webp', cloudPlateStill: true, flightSprite: 'hir_flight_front_02.webp', place: 'Harbor Sky', speaker: '柊', text: '・・・どうやら、当たりみたいね。\n行くわよ！' }
+                { bg: 'hir_harbor_sky.webp', cloudSprite: 'hir_cloud_wisp.webp', cloudPlateStill: true, flightSprite: 'hir_flight_front_panic.webp', place: 'Harbor Sky', speaker: '柊', text: 'うわっ、ミサイル！？' },
+                { bg: 'hir_harbor_sky.webp', cloudSprite: 'hir_cloud_wisp.webp', cloudPlateStill: true, flightSprite: 'hir_flight_front_serious.webp', place: 'Harbor Sky', speaker: '柊', text: '・・・どうやら、当たりみたいね。\n行くわよ！' }
             ],
             mid_stg: [
                 { bg: control, character: shadow, place: 'Control Room', speaker: '？？？', text: 'おい、ここまで来ちまったじゃねぇか！', bgm: 'adv_control', sound: 'control_radio' },
@@ -112,11 +112,11 @@ scenarios.hiragi = (() => {
                 polar('front_00', '', { effect: 'shake', sound: 'ice_rumble', visualFrames: 32, effectFrames: 32, advanceMode: 'auto', bgm: 'stop' }),
                 polar('front_00', 'えっ、何？'),
                 stranger('我が縄張りを横切るのは誰だ？', { bgm: 'dark' }),
-                polar('front_02', '逆にアンタ誰よ'),
+                polar('front_serious', '逆にアンタ誰よ'),
                 stranger('・・・我を知らぬか。良かろう'),
                 stranger('そのまま朽ち、消えるがいい！', { effect: 'shake' }),
                 { bg: 'ice_host.webp', effect: 'flashWhite', sound: 'ice_splash', visualFrames: 90, effectFrames: 24, advanceMode: 'auto' },
-                { bg: 'ice_host.webp', speaker: '柊', text: 'あれ？　なんか逆鱗触れちゃった？' },
+                { bg: 'ice_sea.webp', speaker: '柊', text: 'あれ？　なんか逆鱗触れちゃった？', flightSprite: 'hir_flight_front_smile.webp' },
                 polar('front_worried', '困ったなー。急いでるのに', { bgm: 'stop' })
             ],
             mid_stg: [
