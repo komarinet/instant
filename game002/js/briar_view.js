@@ -94,23 +94,10 @@ window.BriarView=(()=>{
             const W=Math.round(w*quality),H=Math.round(h*quality);
             if(layer.width!==W||layer.height!==H){layer.width=W;layer.height=H;gl.viewport(0,0,W,H);}
             gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniform1f(aspect,w/h);
-            for(let row=0;row<13;row++){
-                for(const side of [-1,1]){
-                    const i=row+(side+1)*9;
-                    const d=(row*6+seed(i)*3-t*.132%78+78)%78;
-                    const x=side*((4.5+seed(i+10)*3)*w/h+1.65);
-                    if(d<1)continue;
-                    if(mix<1)paint('elder'+i%3,x,d,-mix*13,1.14+seed(i+22)*.25,t*.04+i,0,mix,1);
-                    if(mix>0){
-                        paint('crag',x,d,2-(1-mix)*12,2.1,t*.01,0,mix,0);
-                        paint('crag',x*.58,d,15+(1-mix)*15,-1.9,t*.01,0,mix,0);
-                    }
-                }
-            }
             gl.clear(gl.DEPTH_BUFFER_BIT);
             for(const e of s.enemies){
                 e.rendered=false;
-                if(e.isHidden||!e.scale||e.deathTimer>=180)continue;
+                if(e.isBoss||e.isHidden||!e.scale||e.deathTimer>=180)continue;
                 const k=e.size*e.scale*(e.isBoss?.78:1)*(1-clamp((e.deathTimer-100)/80));
                 paint(e.type,2*e.x/w-1,1-2*e.y/h,k*2/w,k*2/h,e.moveTimer*(e.isBoss?.076:.18),1,mix,.24*Math.sin(e.moveTimer*.052));
                 e.rendered=true;
@@ -124,28 +111,15 @@ window.BriarView=(()=>{
     }
     function draw(s,c,w,h,t){
         const mix=clamp((t-1260)/210),assets=s.advManager.assets;
-        c.save();c.fillStyle='#172636';c.fillRect(-10,-10,w+20,h+20);
-        for(const [name,opacity] of [['wood',1],['cave',mix]]){
-            const img=assets['briar_'+name+'.webp'];if(!opacity||!img?.naturalWidth)continue;
-            const k=Math.max(w/img.width,h/img.height)*1.095;
-            c.globalAlpha=opacity;c.drawImage(img,(w-img.width*k)/2+w*.028*Math.sin(t*.009),(h-img.height*k)/2,img.width*k,img.height*k);
+        c.save();
+        BriarBackdrop.scene(c,assets,0,0,w,h,t,false,true);
+        if(mix>0){
+            c.globalAlpha=mix;
+            BriarBackdrop.scene(c,assets,0,0,w,h,t,true,true);
+            c.globalAlpha=1;
         }
-        c.globalAlpha=1;
         if(renderer)renderer(s,c,w,h,t,mix);
-        else{
-            for(const e of s.enemies)e.rendered=false;
-            for(let i=0;i<16;i++){
-                const u=(i/16+t/460)%1,x=w*(.5+(i%2?1:-1)*(.1+u*u*.73));
-                const r=w*(.03+.42*u*u),y=h*(.14+u*u*.91);
-                const img=assets[mix>.5?'briar_crag.webp':'briar_elder0.webp'];
-                if(img?.naturalWidth)c.drawImage(img,x-r,y-r,2*r,2*r);
-            }
-        }
-        c.fillStyle=mix>.5?'#7bfff9aa':'#fff5ab9c';
-        for(let i=0;i<48;i++){
-            const f=(seed(i)+t*.003)%1;
-            c.beginPath();c.arc(w*(.5+(seed(i+375)-.5)*(.36+f*1.4)),h*(.12+.93*f*f),.55+f*1.3,0,Math.PI*2);c.fill();
-        }
+        else for(const e of s.enemies)e.rendered=false;
         c.restore();
     }
     return {preload,draw};

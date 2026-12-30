@@ -156,7 +156,7 @@ function prepareStage(charId, stageNum) {
     const stage = route?.[stageNum];
     if (!stage) return Promise.resolve();
     return advManager.loadImages([
-        ...(stage.stgId === 'hiragi_briar' ? ['amelia_jiki','briar_wood','briar_cave','briar_bat','briar_moth','briar_iris','briar_wasp','briar_dragon','briar_elder0','briar_crag'].map(k=>k+'.webp') : []),
+        ...(stage.stgId === 'hiragi_briar' ? ['amelia_jiki','briar_forest','briar_canopy','briar_cave_adv','briar_stone_floor','briar_wings','briar_dragon_motion','briar_dragon_combat','briar_bat','briar_moth','briar_iris','briar_wasp','briar_dragon','briar_elder0','briar_crag'].map(k=>k+'.webp') : []),
         'baku01.webp',
         ...(fighterImages[charId] || []),
         ...(combatImages[stage.stgId || 'kagami'] || []),

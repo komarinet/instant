@@ -50,10 +50,19 @@
             }
         },
         drawEnemy(e,c){
-            if(!e.rendered&&e.scale>0&&e.deathTimer<180){
-                const img=e.advManager.assets['briar_'+e.type+'.webp'];
-                const r=e.size*e.scale*(e.isBoss?1.12:1.35);
-                if(img?.naturalWidth)c.drawImage(img,-r,-r,2*r,2*r);
+            if(e.rendered||e.scale<=0||e.deathTimer>=180)return true;
+            if(e.isBoss){
+                const atlas=e.advManager.assets['briar_dragon_motion.webp'];
+                const img=e.advManager.assets['briar_dragon_combat.webp']||e.advManager.assets['briar_dragon.webp'];
+                const r=e.size*e.scale*1.12,fade=1-clamp((e.deathTimer-95)/85);
+                c.save();c.globalAlpha*=fade;
+                if(atlas?.naturalWidth){
+                    const frame=Math.round(2+2*Math.sin(e.moveTimer*.075)),cw=atlas.width/5;
+                    c.drawImage(atlas,frame*cw,0,cw,atlas.height,-r,-r,2*r,2*r);
+                }else if(img?.naturalWidth)c.drawImage(img,-r,-r,2*r,2*r);
+                c.restore();
+            }else{
+                BriarBackdrop.insect(c,e.advManager.assets,e.type,0,0,e.size*e.scale*2.7,e.moveTimer,.15*Math.sin(e.moveTimer*.07));
             }
             return true;
         },

@@ -1,7 +1,7 @@
 // 柊 第3話「手土産」　アメリアの独白は柊が先へ行った後だけ。
 (() => {
     const route=window.scenarios.hiragi;
-    const village='briar_village.webp',wood='briar_forest.webp',cave='briar_cave.webp';
+    const village='briar_village.webp',wood='briar_forest.webp',cave='briar_cave_adv.webp',caveFlight='briar_cave_flight.webp';
     const chika='柊',amelia='アメリア',dragon='スライムドラゴン';
     const flight=face=>'hir_flight_front_'+face+'.webp';
     const am='amelia_flight.webp';
@@ -10,7 +10,7 @@
             character2:'amelia.webp',characterPosition2:'right',spriteIndex2:index,speaker,text,...other};
     }
     function pair(bg,speaker,text,face='00',other={}) {
-        return {bg,speaker,text,flightSprite:flight(face),flightSprite2:am,flightX:26,flightX2:74,flightY:53,flightY2:42,...other};
+        return {bg,speaker,text,flightSprite:flight(face),flightSprite2:am,flightX:26,flightX2:74,flightY:50,flightY2:47,...other};
     }
     const line=(face,text,other={})=>({bg:cave,speaker:chika,text,flightSprite:flight(face),...other});
     const aside=(text,other={})=>({bg:cave,speaker:amelia,text,flightSprite:am,...other});
@@ -46,18 +46,18 @@
             {bg:wood,flightSprite:am,...away}
         ],
         event_adv:[
-            pair(cave,'','','00',{effect:'briarHit',effectFrames:45,advanceMode:'auto',place:'魔法樹の根洞',sound:'amelia_hit',bgm:'stop',beds:['magic_cave_ambient'],impactSprite:'briar_bat.webp'}),
-            pair(cave,amelia,'チカ〜〜！','panic',{effect:'shake',effectFrames:19,flightSprite2:'amelia_air_07.webp',flightY2:67,flightX2:86}),
-            pair(cave,'','','panic',{...away,sound:'amelia_spin',flightEffectTarget:2,flightY2:67,flightX2:86}),
-            line('panic','アメリア！'),
-            {bg:cave,speaker:amelia,text:'私なら大丈夫！　先に行って！'},
-            line('worried','わ、わかった'),
-            {bg:cave,flightSprite:'hir_flight_rear.webp',effect:'flightRecede',effectFrames:65,advanceMode:'auto',sound:'hir_whoosh'},
-            aside('ふふふ。この先は危険指定の生物ばかりよ',{bgm:'adv_amelia',bgmOffset:24*240/112,beds:['magic_cave_ambient'],sound:'amelia_scheme',flightSprite:'amelia_plot.webp'}),
-            aside('一人だけいつも気に入られて。\n思い知るがいいわ',{flightSprite:'amelia_plot.webp'}),
-            aside('ははははっ',{flightSprite:'amelia_air_11.webp'}),
-            {bg:cave,flightSprite:am,...away},
-            line('serious','なんか、魔素の感じが変わった？',{place:'洞窟深部'}),
+            pair(caveFlight,'','','00',{effect:'briarHit',effectFrames:45,advanceMode:'auto',place:'魔法樹の根洞',sound:'amelia_hit',bgm:'stop',beds:['magic_cave_ambient'],impactSprite:'briar_bat.webp'}),
+            pair(caveFlight,amelia,'チカ〜〜！','panic',{effect:'shake',effectFrames:19,flightSprite2:'amelia_air_07.webp',flightY2:67,flightX2:86}),
+            pair(caveFlight,'','','panic',{...away,sound:'amelia_spin',flightEffectTarget:2,flightY2:67,flightX2:86}),
+            line('panic','アメリア！',{bg:caveFlight}),
+            {bg:caveFlight,speaker:amelia,text:'私なら大丈夫！　先に行って！'},
+            line('worried','わ、わかった',{bg:caveFlight}),
+            {bg:caveFlight,flightSprite:'hir_flight_rear.webp',effect:'flightRecede',effectFrames:65,advanceMode:'auto',sound:'hir_whoosh'},
+            aside('ふふふ。この先は危険指定の生物ばかりよ',{bg:caveFlight,bgm:'adv_amelia',bgmOffset:24*240/112,beds:['magic_cave_ambient'],sound:'amelia_scheme',flightSprite:'amelia_plot.webp'}),
+            aside('一人だけいつも気に入られて。\n思い知るがいいわ',{bg:caveFlight,flightSprite:'amelia_plot.webp'}),
+            aside('ははははっ',{bg:caveFlight,flightSprite:'amelia_air_11.webp'}),
+            {bg:caveFlight,flightSprite:am,...away},
+            line('serious','なんか、魔素の感じが変わった？',{bg:caveFlight,place:'洞窟深部'}),
             {bg:'briar_swarm.webp',effect:'flashRed',effectFrames:32,advanceMode:'auto',visualFrames:45,sound:'magic_bat_swarm',bgm:'stop',beds:['magic_cave_ambient']},
             line('02','どかないとぶつわよ！',{bg:'briar_swarm.webp'})
         ],

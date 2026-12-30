@@ -1,8 +1,107 @@
-const VER_ADV = "0.4.71";
+const VER_ADV = "0.4.72";
+// Forward flight uses a painted distant landscape and a scrolling perspective
+// texture. The transparent Blender creature atlas has actual wing poses.
+const BriarBackdrop = window.BriarBackdrop = (() => {
+    const fract = v => v - Math.floor(v);
+    const rand = n => fract(Math.sin(n*127.137 + 43.62)*43758.545);
+    const clamp = n => Math.max(0, Math.min(1,n));
+    const smooth = n => { const u=clamp(n); return u*u*(3-2*u); };
+    const atlasCache = new WeakMap();
+    function tiles(img) {
+        if(atlasCache.has(img)) return atlasCache.get(img);
+        const unit=320, canvas=document.createElement('canvas');
+        canvas.width=unit*8;canvas.height=unit*3;
+        const c=canvas.getContext('2d');
+        // Alternate mirrored tiles: contiguous borders even with ordinary artwork.
+        for(let j=0;j<3;j++) for(let i=0;i<8;i++){
+            c.save();c.translate((i+(i%2))*unit,(j+(j%2))*unit);
+            c.scale(i%2?-1:1,j%2?-1:1);c.drawImage(img,0,0,unit,unit);c.restore();
+        }
+        const value={canvas,unit};atlasCache.set(img,value);return value;
+    }
+    function cover(c,img,x,y,w,h,zoom=1,px=.5,py=.5){
+        if(!img?.naturalWidth)return;
+        const k=Math.max(w/img.width,h/img.height)*zoom;
+        const dw=img.width*k,dh=img.height*k;
+        c.drawImage(img,x+(w-dw)*px,y+(h-dh)*py,dw,dh);
+    }
+    function ground(c,img,x,y,w,h,t,cave){
+        if(!img?.naturalWidth)return;
+        const {canvas,unit}=tiles(img),horizon=cave?.48:.21;
+        const top=h*horizon,height=h-top,steps=Math.max(40,Math.min(105,Math.ceil(height/5)));
+        const baseAlpha=c.globalAlpha,speed=cave?.0105:.016, drift=.14*Math.sin(t*.0035);
+        const depth=u=>(cave?.43:.68)/(u+.14);
+        for(let i=0;i<steps;i++){
+            const u=i/steps,v=(i+1)/steps;
+            const alpha=smooth((u-(cave?.32:.11))/(cave?.60:.42))*(cave?.90:1);
+            if(alpha<.015)continue;
+            const span=Math.min(5.7,Math.max(.58,(cave?1.7:1.64)*w/h/(u+.14)));
+            const sy=fract((-depth(u)-t*speed)/2)*unit*2;
+            const sh=Math.max(.8,(depth(u)-depth(v))*unit);
+            const sx=(4-span/2+drift)*unit;
+            c.globalAlpha=baseAlpha*alpha;
+            c.drawImage(canvas,sx,sy,span*unit,sh,x,y+top+height*u,w,height/steps+.15);
+        }
+        c.globalAlpha=baseAlpha;
+    }
+    function scene(c,assets,x,y,w,h,t,cave=false,motion=true){
+        const img=assets[cave?'briar_cave_adv.webp':'briar_forest.webp'];
+        c.save();const baseAlpha=c.globalAlpha;c.beginPath();c.rect(x,y,w,h);c.clip();
+        c.fillStyle=cave?'#203c52':'#416d51';c.fillRect(x,y,w,h);
+        if(cave&&motion){
+            const p=fract(t/228),blend=smooth(p/.20);
+            cover(c,img,x,y,w,h,1.03+.45*p,.53,.43);
+            if(p<.20){
+                c.globalAlpha=baseAlpha*(1-blend);
+                cover(c,img,x,y,w,h,1.48+.45*p,.53,.43);
+                c.globalAlpha=baseAlpha;
+            }
+        }else cover(c,img,x,y,w,h,1.01,.5,.5);
+        if(motion)ground(c,assets[cave?'briar_stone_floor.webp':'briar_canopy.webp'],x,y,w,h,t,cave);
+        c.restore();
+    }
+    function insect(c,assets,name,x,y,size,t,roll=0){
+        const row=['moth','wasp','bat'].indexOf(name),atlas=assets['briar_wings.webp'];
+        c.save();c.translate(x,y);c.rotate(roll);
+        if(row>=0&&atlas?.naturalWidth){
+            const phase=Math.round(2+2*Math.sin(t*.60)),cw=atlas.width/5,ch=atlas.height/3;
+            c.drawImage(atlas,phase*cw,row*ch,cw,ch,-size/2,-size/2,size,size);
+        }else{
+            const img=assets['briar_'+name+'.webp'];
+            if(img?.naturalWidth)c.drawImage(img,-size/2,-size/2,size,size);
+        }
+        c.restore();
+    }
+    function swarm(c,assets,x,y,w,h,t,cave=false,dense=false){
+        const count=dense?17:cave?7:13,flies=[];
+        for(let i=0;i<count;i++){
+            const u=fract(rand(i+70)+t*(.0026+rand(i+20)*.0017)),side=i%2?1:-1;
+            const z=.11+.89*u*u;
+            const dx=(rand(i+91)*.74+.10)*side;
+            const px=x+w*(.5+dx*(.18+1.28*u*u)+.065*Math.sin(t*.047+i*2.7));
+            const py=y+h*((cave?.42:.205)+u*u*.71+.035*Math.sin(t*.074+i*2.1));
+            const name=cave?(dense&&i%4===0?'iris':'bat'):(i%3?'moth':'wasp');
+            flies.push({px,py,z,i,name});
+        }
+        flies.sort((a,b)=>a.z-b.z);
+        c.save();c.beginPath();c.rect(x,y,w,h);c.clip();
+        for(const f of flies){
+            c.globalAlpha=smooth(f.z/.23);
+            insect(c,assets,f.name,f.px,f.py,Math.min(w,h)*(.035+.22*f.z),t+f.i*11,.18*Math.sin(t*.045+f.i));
+        }
+        c.restore();
+    }
+    return {scene,swarm,insect};
+})();
+function advBriarFlight(cut) {
+    const bg=cut?.bg;
+    return bg==='briar_forest.webp'?'forest':bg==='briar_cave_flight.webp'?'cave':bg==='briar_swarm.webp'?'swarm':null;
+}
+
 
 // Pixels measured on the transparent full-length portraits.
 const advCast = Object.freeze({
-    'amelia.webp': {cm: 161}, 'amelia_treat.webp': {cm: 169}, 'amelia_close.webp': {cm: 169},
+    'amelia.webp': {cm: 161}, 'amelia_treat.webp': {cm: 161}, 'amelia_close.webp': {cm: 161},
     'igari02.webp': { cm: 178, center: 255, crown: 27, foot: 1230 },
     'kagami.webp': { cm: 165, center: 174, crown: 106, foot: 1231 },
     'hiragi01.webp': { cm: 158, center: 320, crown: 263, foot: 2047 },
@@ -24,14 +123,14 @@ const advVariants = {
 };
 // Approximate crown within each legacy expression cell, excluding hats.
 const advCrown = {
-    igari02:.035, hiragi01:.116, kagami:.035, shiina:.09, jingu:.065, eiji:.105,
+    amelia:.068, amelia_close:.068, amelia_treat:.068, igari02:.035, hiragi01:.116, kagami:.035, shiina:.09, jingu:.065, eiji:.105,
     tadashige:.12, nurse:.105, hir_sokolov:.065, cap:.16, monban:.08,
     casinoboss:.255, godai:.06, yamata:0
 };
 // Approved ADV framing multipliers, compared against Shiina Mamoru at 100%.
 // Do not change the cast's physical height or the lower horizontal anchor.
 const advPortraitPercentages = Object.freeze({
-    shiina: 100, tadashige: 95, nurse: 113, hir_sokolov: 100,
+    amelia: 108, amelia_close: 108, amelia_treat: 108, shiina: 100, tadashige: 95, nurse: 113, hir_sokolov: 100,
     kagami: 107, kagekagami: 107, hiragi01: 109, eiji: 112,
     jingu: 95, kagejingu: 95, cap: 97, cap01: 97, monban: 95,
     casinoboss: 95, godai: 84, godaimo: 84, yamata: 122,
@@ -1020,6 +1119,7 @@ class ADVManager {
         this.visualTimer = 0;
         this.cloudTimer = 0;
         this.debrisTimer = 0;
+        this.briarTimer = 0;
         this.audioCtx = null; 
     }
 
@@ -1028,6 +1128,7 @@ class ADVManager {
         // plates for the game as well as the scenario editor's preview.
         const layers = [];
         if(images.includes('amelia.webp'))layers.push('amelia_treat.webp');
+        if(images.some(name=>['briar_forest.webp','briar_cave_flight.webp','briar_swarm.webp','briar_cave_adv.webp'].includes(name))) layers.push('briar_forest.webp','briar_canopy.webp','briar_cave_adv.webp','briar_stone_floor.webp','briar_wings.webp','briar_bat.webp','briar_moth.webp','briar_wasp.webp','briar_iris.webp');
         if(images.includes('amelia_air_05.webp'))layers.push('amelia_air_04.webp');
         if (images.includes('hir_fortress_rise.webp')) layers.push('hir_fortress_ground.webp', 'hir_fortress_emerge.webp');
         if (images.includes('hir_fortress_blast.webp')) layers.push('hir_fortress_ruins.webp', 'hir_fortress_emerge.webp', 'hir_control_debris.webp');
@@ -1047,7 +1148,7 @@ class ADVManager {
                         console.warn(`[ADVManager] 画像読み込み失敗: img/${name}`);
                         resolve();
                     };
-                    const version = name === 'hiragi01.webp' ? '?v=5' : name === 'hir_sokolov.webp' ? '?v=4' : ['igari02.webp', 'kagami.webp'].includes(name) ? '?v=3' : ['hir_sokolov.webp', 'hir_sokolov_shadow.webp', 'hir_flight.webp', 'hiragi_jiki.webp', 'hir_fortress_boss.webp'].includes(name)
+                    const version = /^(briar_|amelia\.webp$)/.test(name) ? '?v=depth2' : name === 'hiragi01.webp' ? '?v=5' : name === 'hir_sokolov.webp' ? '?v=4' : ['igari02.webp', 'kagami.webp'].includes(name) ? '?v=3' : ['hir_sokolov.webp', 'hir_sokolov_shadow.webp', 'hir_flight.webp', 'hiragi_jiki.webp', 'hir_fortress_boss.webp'].includes(name)
                         ? '?v=2' : '';
                     image.src = `img/${name}${version}`;
                 });
@@ -1065,6 +1166,7 @@ class ADVManager {
         this.currentScenario = scenarioData;
         this.cloudTimer = 0;
         this.debrisTimer = 0;
+        this.briarTimer = 0;
         this.dialogueLayouts = advDialogueLayouts(scenarioData, this.routeId ?? window.selectedCharId);
         this.isActive = true;
         this.onComplete = onCompleteCallback;
@@ -1088,6 +1190,7 @@ class ADVManager {
             previous?.cloudSprite !== incoming.cloudSprite || previous?.bg !== incoming.bg) {
             this.cloudTimer = 0;
         }
+        if(index!==this.index+1 || !advBriarFlight(incoming) || !advBriarFlight(previous)) this.briarTimer=0;
         this.index = index;
         this.stripeOrders = Object.fromEntries(advPortraitSuffixes.map(suffix => [suffix, advStripeOrder(index, suffix)]));
         this.page = 0;
@@ -1250,6 +1353,7 @@ class ADVManager {
         ctx.clip();
        
         const frame = this.visualTimer;
+        const briarFlight=advBriarFlight(currentMsg),briarClock=still?34:(this.briarTimer??0);
         const cloudTime = still ? 90 : this.cloudTimer;
         const cloudClock = currentMsg.cloudReverse ? 190 - cloudTime : cloudTime;
         const duration = currentMsg.effectFrames ?? advEffectDurations[currentMsg.effect] ?? 60;
@@ -1281,7 +1385,10 @@ class ADVManager {
             slideX = (currentMsg.effectFrames === undefined ? -15 * (frame + 1) : -gameWidth * 1.25 * progress) * strength;
         }
 
-        if (currentMsg.bg === 'hir_fortress_blast.webp' && currentMsg.effect === 'fortressCollapse') {
+        if(briarFlight){
+            BriarBackdrop.scene(ctx,this.assets,gameX+shakeX,gameY+shakeY,gameWidth,visualAreaHeight,briarClock,briarFlight!=='forest');
+            if(briarFlight==='forest'||briarFlight==='swarm') BriarBackdrop.swarm(ctx,this.assets,gameX,gameY,gameWidth,visualAreaHeight,briarClock,briarFlight!=='forest',briarFlight==='swarm');
+        } else if (currentMsg.bg === 'hir_fortress_blast.webp' && currentMsg.effect === 'fortressCollapse') {
             advDrawFortressCollapse(ctx, this.assets, gameX, gameY, gameWidth, visualAreaHeight, frame, duration, still);
             if (!still && this.audio && [Math.round(duration * .22), Math.round(duration * .48)].includes(frame))
                 window.soundManager?.playSE('smallb');
@@ -1406,7 +1513,8 @@ class ADVManager {
         const charsToDraw = advSpeakerDrawOrder(actors, currentMsg);
         const column = { left: 0, center: 1, right: 2 };
         // Portraits may overlap like a visual novel; keep stable, evenly spaced anchors.
-        const density = advPixelsPerCm(gameWidth, portraitAreaHeight, this.portraitZoom ?? 1.3);
+        const ameliaPair=actors.length>1 && actors.some(a=>a.key.startsWith('amelia')) && actors.some(a=>a.key==='hiragi01.webp');
+        const density = advPixelsPerCm(gameWidth, portraitAreaHeight, this.portraitZoom ?? 1.3)*(ameliaPair?.91:1);
         const offset = Math.min(gameWidth * .24, portraitAreaHeight * .4);
         const anchors = [.5 - offset/gameWidth, .50, .5 + offset/gameWidth];
         ctx.save();
@@ -1482,6 +1590,10 @@ class ADVManager {
             const flightImg = this.assets[flightKey] || this.assets[actor.key];
             if (!flightImg?.naturalWidth) continue;
             const placement = advFlightPlacement(currentMsg, actor.suffix, flightImg.width / flightImg.height, gameWidth, visualAreaHeight);
+            if(briarFlight && /^(hir_flight_|amelia_)/.test(actor.key)){
+                if(actor.key.startsWith("amelia_"))placement.scale*=.87;
+                if(!still){const p=briarClock*.065+(actor.suffix==="2"?2.4:0);placement.x+=1.25*Math.sin(p*.66);placement.y+=1.6*Math.sin(p)+.5*Math.cos(p*2.3);}
+            }
             const effect = actor.suffix === targetSuffix ? currentMsg.effect : null;
             if(effect==='briarLand'){
                 const u=still?1:Math.min(1,frame/Math.max(1,duration-1)),ease=1-(1-u)**2;
@@ -1500,7 +1612,7 @@ class ADVManager {
                 const entering = effect === 'flightEnterLeft';
                 const exiting = effect === 'flightExitRight';
                 advDrawFlightActor(ctx, flightImg, gameX, gameY, gameWidth, visualAreaHeight,
-                    currentMsg.cloudSprite && !exiting && !entering ? this.cloudTimer : frame,
+                    briarFlight && !exiting && !entering ? briarClock : currentMsg.cloudSprite && !exiting && !entering ? this.cloudTimer : frame,
                     duration, exiting, still, entering, this.assets['hir_flight_phone_prop.webp'], actor.key,
                     crying||ameliaSobs ? frame : null, placement);
             }
@@ -1702,6 +1814,7 @@ class ADVManager {
                 ctx.fillStyle = 'rgba(' + color + ', ' + opacity * strength + ')';
                 ctx.fillRect(gameX, gameY, gameWidth, gameHeight);
             }
+            if(briarFlight) this.briarTimer=(this.briarTimer??0)+1;
             if (currentMsg.cloudSprite) this.cloudTimer += advFlightPassEffects.has(currentMsg.effect) ? 2.1 : 1;
             this.visualTimer++;
             if (effect === 'fallingDebris') this.debrisTimer++;
