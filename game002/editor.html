@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>イベントエディター | RE:CAUSES</title>
-    <link rel="stylesheet" href="editor.css">
+    <link rel="stylesheet" href="editor.css?v=flightPicker1">
 </head>
 <body>
     <header>
@@ -77,12 +77,17 @@
                     </section>
                     <section id="panel-characters" role="tabpanel" aria-labelledby="tab-characters" class="editor-panel" hidden>
                         <label>編集するキャラ <select id="character-slot">
-                            <option value="main-portrait">主立ち絵</option><option value="second-portrait">副立ち絵</option><option value="third-portrait">第3立ち絵</option>
+                            <option value="main-portrait">主立ち絵</option><option value="second-portrait">副立ち絵</option><option value="third-portrait">第3立ち絵</option><option value="flight-portrait">飛行立ち絵（柊ほか）</option>
                         </select></label>
                         <fieldset id="main-portrait"></fieldset>
                         <fieldset id="second-portrait" hidden></fieldset>
                         <fieldset id="third-portrait" hidden></fieldset>
-                        <label>飛行立ち絵 <select id="flightSprite"></select></label>
+                        <fieldset id="flight-portrait" hidden>
+                            <legend>飛行立ち絵</legend>
+                            <label>立ち絵・表情 <select id="flightSprite"></select></label>
+                            <div id="flight-expressions" class="expressions" role="group" aria-label="柊の正面飛行の表情を画像で選ぶ"></div>
+                            <button id="flight-motion-preview" type="button" hidden>泣きモーションを再生</button>
+                        </fieldset>
                     </section>
                     <section id="panel-background" role="tabpanel" aria-labelledby="tab-background" class="editor-panel" hidden>
                         <label>背景 <select id="bg"></select></label>
@@ -151,6 +156,6 @@
     <script src="js/scenario_jingu.js"></script>
     <script src="js/ice_visuals.js?v=1"></script>
 <script src="js/adv.js?v=front0468"></script>
-    <script type="module" src="js/editor.js?v=front0468"></script>
+    <script type="module" src="js/editor.js?v=flightPicker1"></script>
 </body>
 </html>

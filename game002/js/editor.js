@@ -148,6 +148,16 @@ for (const [name, ruby] of speakerOptions) {
 }
 
 
+const flyingChoice = '@hiragi-front';
+const frontFlightLabels = Object.freeze({
+    'hir_flight_front_00.webp': '気づく',
+    'hir_flight_front_01.webp': '微笑み',
+    'hir_flight_front_02.webp': '怒り',
+    ...Object.fromEntries(Object.entries(advFrontFlightExpressions).map(([key, label]) =>
+        [key, label.match(/（(.+)）$/)?.[1] ?? label])),
+    'hir_flight_front_phone.webp': 'スマホを見る'
+});
+const isFrontFlight = key => Object.hasOwn(frontFlightLabels, key);
 const portraitIds = ['main-portrait', 'second-portrait', 'third-portrait'];
 const slots = ['', '2', '3'].map((suffix, index) => {
     const fieldset = $(portraitIds[index]);
@@ -161,7 +171,21 @@ const slots = ['', '2', '3'].map((suffix, index) => {
     const exitSpeed = fieldset.querySelector('.portrait-exit-speed');
     const grid = fieldset.querySelector('.expressions');
     addChoices(portrait, portraits, '表示しない', portraitNames);
-    portrait.addEventListener('change', () => edit({ ['character' + suffix]: portrait.value || null, ['spriteIndex' + suffix]: portrait.value ? 0 : null, ['characterFlip' + suffix]: null, ['characterExit' + suffix]: null, ['characterExitFrames' + suffix]: null }));
+    if (!suffix) portrait.add(new Option('柊 千華（正面飛行）', flyingChoice), 1);
+    portrait.addEventListener('change', () => {
+        const previous = selectedCut()?.data ?? {};
+        const resetPortrait = { ['characterFlip' + suffix]: null, ['characterExit' + suffix]: null, ['characterExitFrames' + suffix]: null };
+        if (!suffix && portrait.value === flyingChoice) {
+            setCharacterSlot('flight-portrait');
+            edit({ ...resetPortrait, character: null, spriteIndex: null, characterPosition: null,
+                flightSprite: isFrontFlight(previous.flightSprite) ? previous.flightSprite : 'hir_flight_front_00.webp' });
+            return;
+        }
+        const changes = { ...resetPortrait, ['character' + suffix]: portrait.value || null, ['spriteIndex' + suffix]: portrait.value ? 0 : null };
+        // Switching the virtual main flight portrait back to a normal portrait replaces it.
+        if (!suffix && !previous.character && isFrontFlight(previous.flightSprite)) changes.flightSprite = null;
+        edit(changes);
+    });
     position.addEventListener('change', () => edit({ ['characterPosition' + suffix]: position.value || null }));
     expression.addEventListener('change', () => edit({ ['spriteIndex' + suffix]: Number(expression.value) }));
     flip.addEventListener('change', () => edit({ ['characterFlip' + suffix]: flip.checked ? true : null }));
@@ -225,6 +249,43 @@ function renderCutList() {
 }
 
 const thumbnails = new ADVManager({ audio: false });
+
+function showFlightExpressions() {
+    const grid = $('flight-expressions');
+    const key = selectedCut()?.data.flightSprite ?? '';
+    $('flight-motion-preview').hidden = key !== advCryMotionKey;
+    if (!grid.childElementCount) {
+        for (const [asset, label] of Object.entries(frontFlightLabels)) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.dataset.flight = asset;
+            button.setAttribute('aria-label', label);
+            button.title = '柊・正面飛行（' + label + '）';
+            const thumb = document.createElement('canvas');
+            thumb.width = thumb.height = 96;
+            const text = document.createElement('span');
+            text.textContent = label;
+            button.append(thumb, text);
+            button.addEventListener('click', () => edit({ flightSprite: asset }));
+            grid.append(button);
+            // All front images share the same 700 x 1050 frame; crop the face for comparison.
+            void thumbnails.loadImages([asset]).then(() => {
+                const img = thumbnails.assets[asset];
+                if (img?.naturalWidth) {
+                    thumb.getContext('2d').drawImage(img, img.width * .3857, img.height * .1048,
+                        img.width * .3429, img.height * .2286, 0, 0, 96, 96);
+                }
+            });
+        }
+    }
+    for (const button of grid.children) button.setAttribute('aria-pressed', String(button.dataset.flight === key));
+}
+function setCharacterSlot(value) {
+    $('character-slot').value = value;
+    for (const id of [...portraitIds, 'flight-portrait']) $(id).hidden = id !== value;
+    if (value === 'flight-portrait' && playlist) showFlightExpressions();
+}
+
 
 async function showExpressions(slot, key, index) {
     const { grid, expression, position, suffix, flip, exit, exitSpeed } = slot;
@@ -327,7 +388,7 @@ function renderFields() {
     for (const slot of slots) {
         const { suffix, portrait, position, flip, exit, exitSpeed } = slot;
         const key = cut['character' + suffix] ?? '';
-        portrait.value = key;
+        portrait.value = !suffix && !key && isFrontFlight(cut.flightSprite) ? flyingChoice : key;
         flip.checked = cut['characterFlip' + suffix] === true;
         exit.value = cut['characterExit' + suffix] ?? '';
         const frames = cut['characterExitFrames' + suffix] ?? advDefaultExitFrames;
@@ -341,6 +402,7 @@ function renderFields() {
         position.value = cut['characterPosition' + suffix] ?? '';
         void showExpressions(slot, key, cut['spriteIndex' + suffix] ?? 0);
     }
+    if ($('character-slot').value === 'flight-portrait') showFlightExpressions();
 }
 
 function stopPreview() {
@@ -453,6 +515,10 @@ async function preview(mode = 'still') {
 function selectCut(index) {
     typing = null;
     selected = index;
+    const cut = selectedCut()?.data;
+    if (['main-portrait', 'flight-portrait'].includes($('character-slot').value)) {
+        setCharacterSlot(cut?.flightSprite && !cut.character ? 'flight-portrait' : 'main-portrait');
+    }
     void preview();
     updateSelection();
     renderFields();
@@ -512,6 +578,11 @@ function insertCut(before, duplicate = false) {
     const previous = selectedCut()?.data ?? {};
     const { bg, character, character2, spriteIndex, spriteIndex2, isRight, characterPosition, characterPosition2, character3, characterPosition3, spriteIndex3, characterFlip, characterFlip2, characterFlip3 } = previous;
     const layout = { bg, character, character2, spriteIndex, spriteIndex2, isRight, characterPosition, characterPosition2, character3, characterPosition3, spriteIndex3, characterFlip, characterFlip2, characterFlip3 };
+    // Newly inserted dialogue keeps the sky and flight actor unless it has just left.
+    for (const key of ['flightSprite', 'cloudSprite', 'cloudReverse', 'cloudPlateStill']) {
+        if (previous[key] !== undefined) layout[key] = previous[key];
+    }
+    if (!before && ['flightExitRight', 'flightRecede'].includes(previous.effect)) delete layout.flightSprite;
     if (!before && advPortraitExitFrames(previous)) {
         for (const actor of advPortraitActors(previous, playlist.routeId)) {
             const suffix = actor.suffix;
@@ -627,8 +698,9 @@ for (const key of numericFields) $(key).addEventListener('change', () => {
 });
 
 $('character-slot').addEventListener('change', event => {
-    for (const id of portraitIds) $(id).hidden = id !== event.target.value;
+    setCharacterSlot(event.target.value);
 });
+$('flight-motion-preview').addEventListener('click', () => void preview('single'));
 $('insert-before').addEventListener('click', () => insertCut(true));
 $('insert-after').addEventListener('click', () => insertCut(false));
 $('duplicate').addEventListener('click', () => insertCut(false, true));

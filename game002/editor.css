@@ -169,3 +169,8 @@ main { width: 100%; min-height: 0; display: grid; grid-template-rows: auto 1fr; 
     #tabs button { padding-block: .34rem; }
     .panels-scroll { padding-top: 0; }
 }
+
+/* Front-flight portraits use readable face thumbnails on narrow mobile screens. */
+#flight-expressions { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
+#flight-expressions canvas { width: 100%; height: auto; aspect-ratio: 1; }
+#flight-expressions button { display: grid; align-content: start; gap: .25rem; overflow-wrap: anywhere; line-height: 1.25; padding: .25rem; font-size: .78rem; }
