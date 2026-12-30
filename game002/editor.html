@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>イベントエディター | RE:CAUSES</title>
-    <link rel="stylesheet" href="editor.css?v=flightPicker1">
+    <link rel="stylesheet" href="editor.css?v=flightLayout2">
 </head>
 <body>
     <header>
@@ -77,14 +77,28 @@
                     </section>
                     <section id="panel-characters" role="tabpanel" aria-labelledby="tab-characters" class="editor-panel" hidden>
                         <label>編集するキャラ <select id="character-slot">
-                            <option value="main-portrait">主立ち絵</option><option value="second-portrait">副立ち絵</option><option value="third-portrait">第3立ち絵</option><option value="flight-portrait">飛行立ち絵（柊ほか）</option>
+                            <option value="main-portrait">主立ち絵</option><option value="second-portrait">副立ち絵</option><option value="third-portrait">第3立ち絵</option><option value="flight-portrait">飛行立ち絵 1</option><option value="flight-portrait2">飛行立ち絵 2</option><option value="flight-portrait3">飛行立ち絵 3</option>
                         </select></label>
                         <fieldset id="main-portrait"></fieldset>
                         <fieldset id="second-portrait" hidden></fieldset>
                         <fieldset id="third-portrait" hidden></fieldset>
                         <fieldset id="flight-portrait" hidden>
-                            <legend>飛行立ち絵</legend>
+                            <legend id="flight-legend">飛行立ち絵 1</legend>
                             <label>立ち絵・表情 <select id="flightSprite"></select></label>
+                            <div id="flight-layout" hidden>
+                                <div class="flight-position-fields">
+                                    <label>横位置（%）<input id="flightX" type="number" min="0" max="100" step="1" inputmode="numeric"></label>
+                                    <label>高さ（%）<input id="flightY" type="number" min="0" max="100" step="1" inputmode="numeric"></label>
+                                    <label>拡大率（%）<input id="flightScale" type="number" min="20" max="150" step="1" inputmode="numeric"></label>
+                                </div>
+                                <p class="flight-position-hint">横は左0〜右100、高さは上0〜下100。空欄は自動配置。拡大率100は1人時の標準サイズ。</p>
+                                <div id="flight-position-presets" class="actions">
+                                    <button type="button" data-flight-x="25">左</button>
+                                    <button type="button" data-flight-x="50">中央</button>
+                                    <button type="button" data-flight-x="75">右</button>
+                                    <button type="button" id="flight-auto-layout">自動配置</button>
+                                </div>
+                            </div>
                             <div id="flight-expressions" class="expressions" role="group" aria-label="柊の正面飛行の表情を画像で選ぶ"></div>
                             <button id="flight-motion-preview" type="button" hidden>泣きモーションを再生</button>
                         </fieldset>
@@ -105,6 +119,10 @@
                     <section id="panel-effect" role="tabpanel" aria-labelledby="tab-effect" class="editor-panel" hidden>
                         <button id="play-cut" type="button">このコマの演出を再生</button>
                         <label>画面・立ち絵の演出 <select id="effect"></select></label>
+                        <label id="flight-target-control" hidden>飛行演出の対象 <select id="flightEffectTarget">
+                            <option value="">自動（最初の飛行立ち絵）</option>
+                            <option value="1">飛行立ち絵 1</option><option value="2">飛行立ち絵 2</option><option value="3">飛行立ち絵 3</option>
+                        </select></label>
                         <div class="field-pair">
                             <label>長さ（秒） <input id="effectFrames" type="number" min="0.1" max="15" step="0.1"></label>
                             <label>強さ（%） <input id="effectStrength" type="number" min="0" max="100" step="5" placeholder="100"></label>
@@ -155,7 +173,7 @@
     <script src="js/scenario_godai.js"></script>
     <script src="js/scenario_jingu.js"></script>
     <script src="js/ice_visuals.js?v=1"></script>
-<script src="js/adv.js?v=front0468"></script>
-    <script type="module" src="js/editor.js?v=flightPicker1"></script>
+<script src="js/adv.js?v=flightLayout2"></script>
+    <script type="module" src="js/editor.js?v=flightLayout2"></script>
 </body>
 </html>

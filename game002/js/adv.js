@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.68";
+const VER_ADV = "0.4.69";
 
 // Pixels measured on the transparent full-length portraits.
 const advCast = Object.freeze({
@@ -214,12 +214,39 @@ function advMagicDissolveLight(ctx, img, x, y, w, h, frame, progress, strength) 
 
 // Independent illustration layer: keep the complete flying character and broom
 // inside the visual area at every aspect ratio, without scaling the background.
-function advFlightBounds(img, x, y, w, h, frame, duration, exiting, still, entering = false) {
+const advFlightSuffixes = ['', '2', '3'];
+function advFlightActors(cut) {
+    return advFlightSuffixes.map((suffix, index) => ({
+        suffix, slot: index + 1, key: cut['flightSprite' + suffix]
+    })).filter(actor => actor.key && actor.key !== 'ice_king.webp');
+}
+function advFlightEffectSuffix(cut) {
+    const actors = advFlightActors(cut);
+    const requested = advFlightSuffixes[Number(cut.flightEffectTarget) - 1];
+    return actors.some(actor => actor.suffix === requested) ? requested : actors[0]?.suffix ?? '';
+}
+function advFlightPlacement(cut, suffix, ratio, w, h) {
+    const actors = advFlightActors(cut);
+    const count = Math.max(1, actors.length);
+    const index = Math.max(0, actors.findIndex(actor => actor.suffix === suffix));
+    const baseWidth = Math.min(w * .94, h * .88 * ratio);
+    const autoScale = count === 1 || !baseWidth ? 100 : Math.min(100, 100 * w * .92 / count / baseWidth);
+    const number = (field, fallback, min, max) => {
+        const value = cut[field + suffix];
+        return typeof value === 'number' && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
+    };
+    return {
+        x: number('flightX', (index + .5) * 100 / count, 0, 100),
+        y: number('flightY', 50, 0, 100),
+        scale: number('flightScale', autoScale, 20, 150)
+    };
+}
+function advFlightBounds(img, x, y, w, h, frame, duration, exiting, still, entering = false, placement = null) {
     const ratio = img.width / img.height;
-    const width = Math.min(w * .94, h * .88 * ratio);
+    const width = Math.min(w * .94, h * .88 * ratio) * (placement?.scale ?? 100) / 100;
     const height = width / ratio;
-    const left = x + (w - width) / 2;
-    const top = y + (h - height) / 2;
+    const left = x + w * (placement?.x ?? 50) / 100 - width / 2;
+    const top = y + h * (placement?.y ?? 50) / 100 - height / 2;
     const bob = still || exiting || entering ? 0 : Math.sin(frame * Math.PI / 90) * Math.min(4, h * .009);
     if (entering && !still) {
         const t = Math.max(0, Math.min(1, frame / Math.max(1, duration - 1)));
@@ -622,9 +649,9 @@ function advDrawFlightPhone(ctx, phone, key, rect, x, y, w, h) {
     ctx.drawImage(phone, px, py, pw, ph);
 }
 
-function advDrawFlightActor(ctx, img, x, y, w, h, frame, duration, exiting, still, entering = false, phone = null, key = null, sobFrame = null) {
+function advDrawFlightActor(ctx, img, x, y, w, h, frame, duration, exiting, still, entering = false, phone = null, key = null, sobFrame = null, placement = null) {
     if (!img?.naturalWidth || img.height <= 0 || w <= 0 || h <= 0) return;
-    const rect = advFlightBounds(img, x, y, w, h, frame, duration, exiting, still, entering);
+    const rect = advFlightBounds(img, x, y, w, h, frame, duration, exiting, still, entering, placement);
     if (rect.gone) return;
     if (sobFrame !== null && !still && !entering && !exiting) {
         const phase = ((sobFrame % 80) + 80) % 80;
@@ -650,9 +677,9 @@ const advFlightPassEffects = new Set(['flightApproach', 'flightRecede']);
 const advLockedCinematicEffects = new Set(['flightApproach', 'flightRecede', 'flightEnterLeft', 'flightExitRight', 'missilePass', 'fortressRise', 'fortressBlast', 'fortressCollapse']);
 const advAutoBackgroundEffects = new Set(['fortressRise', 'fortressBlast', 'fortressCollapse']);
 
-function advFlightPassBounds(img, x, y, w, h, frame, duration, effect, cloudClock, still) {
+function advFlightPassBounds(img, x, y, w, h, frame, duration, effect, cloudClock, still, placement = null) {
     const approaching = effect === 'flightApproach';
-    const base = advFlightBounds(img, x, y, w, h, cloudClock, duration, false, still || !approaching);
+    const base = advFlightBounds(img, x, y, w, h, cloudClock, duration, false, still || !approaching, false, placement);
     if (still) return { ...base, opacity: 1 };
     const t = Math.max(0, Math.min(1, frame / Math.max(1, duration - 1)));
     // Both source sprites are translucent outside their silhouette. Zoom
@@ -690,9 +717,9 @@ function advFlightPassBounds(img, x, y, w, h, frame, duration, effect, cloudCloc
     };
 }
 
-function advDrawFlightPass(ctx, img, x, y, w, h, frame, duration, effect, cloudClock, still, phone = null, key = null) {
+function advDrawFlightPass(ctx, img, x, y, w, h, frame, duration, effect, cloudClock, still, phone = null, key = null, placement = null) {
     if (!img?.naturalWidth || img.height <= 0 || w <= 0 || h <= 0) return;
-    const rect = advFlightPassBounds(img, x, y, w, h, frame, duration, effect, cloudClock, still);
+    const rect = advFlightPassBounds(img, x, y, w, h, frame, duration, effect, cloudClock, still, placement);
     if (rect.gone) return;
     ctx.save();
     ctx.beginPath();
@@ -859,7 +886,7 @@ function advEffectFrames(cut) {
 
 function advBackgroundOnly(cut) {
     return Boolean(cut.bg || cut.maskBg) && !cut.text?.trim() && !cut.character
-        && !cut.character2 && !cut.character3 && !cut.item && !cut.flightSprite;
+        && !cut.character2 && !cut.character3 && !cut.item && !advFlightSuffixes.some(suffix => cut['flightSprite' + suffix]);
 }
 
 function advPortraitActors(cut, route) {
@@ -1425,21 +1452,31 @@ class ADVManager {
                 still ? duration * .46 : frame, duration);
         }
 
-        if (currentMsg.flightSprite && currentMsg.flightSprite !== 'ice_king.webp') {
-            const crying = currentMsg.flightSprite === advCryMotionKey;
-            const flightKey = crying ? advCryFrame(frame, still) : currentMsg.flightSprite;
-            const flightImg = this.assets[flightKey] || this.assets[currentMsg.flightSprite];
-            if (advFlightPassEffects.has(currentMsg.effect)) {
+        // Each slot is independently placed; the existing flight effect targets slot 1 by default.
+        const flyingActors = advFlightActors(currentMsg);
+        const targetSuffix = advFlightEffectSuffix(currentMsg);
+        if (advFlightPassEffects.has(currentMsg.effect)) {
+            // A character approaching the camera must be drawn in front of its companions.
+            flyingActors.sort((a, b) => Number(a.suffix === targetSuffix) - Number(b.suffix === targetSuffix));
+        }
+        for (const actor of flyingActors) {
+            const crying = actor.key === advCryMotionKey;
+            const flightKey = crying ? advCryFrame(frame, still) : actor.key;
+            const flightImg = this.assets[flightKey] || this.assets[actor.key];
+            if (!flightImg?.naturalWidth) continue;
+            const placement = advFlightPlacement(currentMsg, actor.suffix, flightImg.width / flightImg.height, gameWidth, visualAreaHeight);
+            const effect = actor.suffix === targetSuffix ? currentMsg.effect : null;
+            if (advFlightPassEffects.has(effect)) {
                 advDrawFlightPass(ctx, flightImg, gameX, gameY, gameWidth, visualAreaHeight,
-                    frame, duration, currentMsg.effect, this.cloudTimer, still,
-                    this.assets['hir_flight_phone_prop.webp'], currentMsg.flightSprite);
+                    frame, duration, effect, this.cloudTimer, still,
+                    this.assets['hir_flight_phone_prop.webp'], actor.key, placement);
             } else {
-                const entering = currentMsg.effect === 'flightEnterLeft';
-                const exiting = currentMsg.effect === 'flightExitRight';
+                const entering = effect === 'flightEnterLeft';
+                const exiting = effect === 'flightExitRight';
                 advDrawFlightActor(ctx, flightImg, gameX, gameY, gameWidth, visualAreaHeight,
                     currentMsg.cloudSprite && !exiting && !entering ? this.cloudTimer : frame,
-                    duration, exiting, still, entering, this.assets['hir_flight_phone_prop.webp'], currentMsg.flightSprite,
-                    crying ? frame : null);
+                    duration, exiting, still, entering, this.assets['hir_flight_phone_prop.webp'], actor.key,
+                    crying ? frame : null, placement);
             }
         }
 

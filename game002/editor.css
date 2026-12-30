@@ -174,3 +174,11 @@ main { width: 100%; min-height: 0; display: grid; grid-template-rows: auto 1fr; 
 #flight-expressions { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
 #flight-expressions canvas { width: 100%; height: auto; aspect-ratio: 1; }
 #flight-expressions button { display: grid; align-content: start; gap: .25rem; overflow-wrap: anywhere; line-height: 1.25; padding: .25rem; font-size: .78rem; }
+
+#flight-layout { display: grid; gap: .45rem; }
+.flight-position-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; }
+.flight-position-fields label { font-size: .76rem; }
+.flight-position-fields input { width: 100%; min-width: 0; padding: .35rem .3rem; }
+.flight-position-hint { font-size: .74rem; color: var(--muted); line-height: 1.35; }
+#flight-position-presets { display: flex; gap: .3rem; flex-wrap: wrap; }
+#flight-position-presets button { flex: 1 1 auto; font-size: .78rem; padding: .35rem; }

@@ -43,11 +43,20 @@ const speakers = new Set();
 const items = new Set();
 const flightSprites = new Set();
 const cloudSprites = new Set();
-const selectFields = ['bg', 'cloudSprite', 'flightSprite', 'item', 'itemPosition', 'effect', 'maskBg', 'advanceMode', 'bgm', 'sound', 'se'];
+const selectFields = ['bg', 'cloudSprite', 'item', 'itemPosition', 'effect', 'maskBg', 'advanceMode', 'bgm', 'sound', 'se'];
 const checkFields = ['itemFrame', 'flyby', 'missileTurn', 'magicGlow', 'cloudReverse', 'cloudPlateStill'];
 const numericFields = ['itemScale', 'effectFrames', 'effectStrength'];
 const ranges = { itemScale: [25, 150], effectFrames: [6, 900], effectStrength: [0, 100], delay: [0, 3600],
-    maskDelay: [1, 3600], visualFrames: [1, 3600] };
+    maskDelay: [1, 3600], visualFrames: [1, 3600], flightEffectTarget: [1, 3] };
+const flightLayoutFields = ['flightX','flightY','flightScale'];
+for (const [i, suffix] of advFlightSuffixes.entries()) {
+    fieldNames['flightSprite' + suffix] = '飛行立ち絵 ' + (i + 1);
+    for (const [field, label, bounds] of [['flightX','横位置',[0,100]],['flightY','高さ',[0,100]],['flightScale','拡大率',[20,150]]]) {
+        ranges[field + suffix] = bounds;
+        fieldNames[field + suffix] = '飛行立ち絵 ' + (i + 1) + '・' + label + '（%）';
+    }
+}
+fieldNames.flightEffectTarget = '飛行演出の対象';
 const choices = { bg: null, maskBg: null, character: null, character2: null, flightSprite: flightSprites, cloudSprite: cloudSprites, item: items, effect: new Set(Object.keys(effectNames)),
     itemPosition: new Set(Object.keys(positions)), characterPosition: new Set(Object.keys(positions)),
     characterPosition2: new Set(Object.keys(positions)), advanceMode: new Set(['auto', 'manual']), bgm: bgms, sound: sounds, se: specialSounds };
@@ -93,7 +102,7 @@ for (const [routeId, name] of Object.entries(routeNames)) {
             for (const key of [cut.bg, cut.maskBg]) if (key) backgrounds.add(key);
             for (const key of [cut.character, cut.character2, cut.character3]) if (key) portraits.add(key);
             if (cut.item) items.add(cut.item);
-            if (cut.flightSprite) flightSprites.add(cut.flightSprite);
+            for (const suffix of advFlightSuffixes) if (cut['flightSprite' + suffix]) flightSprites.add(cut['flightSprite' + suffix]);
             if (cut.cloudSprite) cloudSprites.add(cut.cloudSprite);
             if (cut.bgm) bgms.add(cut.bgm);
             if (cut.sound) sounds.add(cut.sound);
@@ -120,6 +129,7 @@ choices.characterPosition3 = choices.characterPosition2;
 addChoices($('bg'), backgrounds, '背景なし', { red: '赤画面', 'hir_flight_rear_sky.webp': '空・正面の消失点' });
 // Also offer unused expressions, so future scripts can select them.
 for (const key of Object.keys(advFrontFlightExpressions)) flightSprites.add(key);
+choices.flightSprite2 = choices.flightSprite3 = new Set([...flightSprites].filter(key => key !== 'ice_king.webp'));
 addChoices($('flightSprite'), flightSprites, '表示しない', {
     ...advFrontFlightExpressions,
     'hir_flight_angry.webp': '柊・箒で飛行（怒り）',
@@ -158,6 +168,15 @@ const frontFlightLabels = Object.freeze({
     'hir_flight_front_phone.webp': 'スマホを見る'
 });
 const isFrontFlight = key => Object.hasOwn(frontFlightLabels, key);
+const isFlightSlot = value => /^flight-portrait[23]?$/.test(value);
+const flightSlotValue = suffix => 'flight-portrait' + suffix;
+const flightSuffix = () => isFlightSlot($('character-slot').value) ? $('character-slot').value.slice('flight-portrait'.length) : '';
+const flightSlotClear = suffix => Object.fromEntries(['flightSprite', ...flightLayoutFields].map(field => [field + suffix, null]));
+const editFlight = asset => {
+    const suffix = flightSuffix();
+    if (asset === 'ice_king.webp' && suffix) return;
+    edit(asset ? { ['flightSprite' + suffix]: asset } : flightSlotClear(suffix));
+};
 const portraitIds = ['main-portrait', 'second-portrait', 'third-portrait'];
 const slots = ['', '2', '3'].map((suffix, index) => {
     const fieldset = $(portraitIds[index]);
@@ -183,7 +202,7 @@ const slots = ['', '2', '3'].map((suffix, index) => {
         }
         const changes = { ...resetPortrait, ['character' + suffix]: portrait.value || null, ['spriteIndex' + suffix]: portrait.value ? 0 : null };
         // Switching the virtual main flight portrait back to a normal portrait replaces it.
-        if (!suffix && !previous.character && isFrontFlight(previous.flightSprite)) changes.flightSprite = null;
+        if (!suffix && !previous.character && isFrontFlight(previous.flightSprite)) Object.assign(changes, flightSlotClear(''));
         edit(changes);
     });
     position.addEventListener('change', () => edit({ ['characterPosition' + suffix]: position.value || null }));
@@ -252,7 +271,27 @@ const thumbnails = new ADVManager({ audio: false });
 
 function showFlightExpressions() {
     const grid = $('flight-expressions');
-    const key = selectedCut()?.data.flightSprite ?? '';
+    const cut = selectedCut()?.data ?? {};
+    const suffix = flightSuffix();
+    const key = cut['flightSprite' + suffix] ?? '';
+    const slotNumber = advFlightSuffixes.indexOf(suffix) + 1;
+    $('flight-legend').textContent = '飛行立ち絵 ' + slotNumber;
+    const picker = $('flightSprite');
+    const king = [...picker.options].find(option => option.value === 'ice_king.webp');
+    if (king) king.disabled = !!suffix;
+    picker.value = key;
+    $('flight-layout').hidden = !key || key === 'ice_king.webp';
+    // Blank values are responsive automatic placement. Placeholders match the 360×640 preview.
+    const previewWidth = 360 * .96, previewHeight = 640 - 54 - 40 - 116;
+    const img = thumbnails.assets[key];
+    const ratio = img?.naturalWidth ? img.width / img.height : 2/3;
+    const autoCut = {...cut};
+    for (const field of flightLayoutFields) delete autoCut[field + suffix];
+    const auto = advFlightPlacement(autoCut, suffix, ratio, previewWidth, previewHeight);
+    for (const [field, fallback] of [['flightX',auto.x],['flightY',auto.y],['flightScale',auto.scale]]) {
+        $(field).value = cut[field + suffix] ?? '';
+        $(field).placeholder = String(Math.round(fallback));
+    }
     $('flight-motion-preview').hidden = key !== advCryMotionKey;
     if (!grid.childElementCount) {
         for (const [asset, label] of Object.entries(frontFlightLabels)) {
@@ -266,9 +305,8 @@ function showFlightExpressions() {
             const text = document.createElement('span');
             text.textContent = label;
             button.append(thumb, text);
-            button.addEventListener('click', () => edit({ flightSprite: asset }));
+            button.addEventListener('click', () => editFlight(asset));
             grid.append(button);
-            // All front images share the same 700 x 1050 frame; crop the face for comparison.
             void thumbnails.loadImages([asset]).then(() => {
                 const img = thumbnails.assets[asset];
                 if (img?.naturalWidth) {
@@ -282,8 +320,9 @@ function showFlightExpressions() {
 }
 function setCharacterSlot(value) {
     $('character-slot').value = value;
-    for (const id of [...portraitIds, 'flight-portrait']) $(id).hidden = id !== value;
-    if (value === 'flight-portrait' && playlist) showFlightExpressions();
+    for (const id of portraitIds) $(id).hidden = id !== value;
+    $('flight-portrait').hidden = !isFlightSlot(value);
+    if (isFlightSlot(value) && playlist) showFlightExpressions();
 }
 
 
@@ -402,7 +441,13 @@ function renderFields() {
         position.value = cut['characterPosition' + suffix] ?? '';
         void showExpressions(slot, key, cut['spriteIndex' + suffix] ?? 0);
     }
-    if ($('character-slot').value === 'flight-portrait') showFlightExpressions();
+    if (isFlightSlot($('character-slot').value)) showFlightExpressions();
+    $('flightEffectTarget').value = cut.flightEffectTarget ?? '';
+    $('flight-target-control').hidden = !['flightEnterLeft','flightExitRight','flightApproach','flightRecede'].includes(cut.effect);
+    for (const [i, suffix] of advFlightSuffixes.entries()) {
+        const option = [...$('character-slot').options].find(o => o.value === flightSlotValue(suffix));
+        option.textContent = '飛行立ち絵 ' + (i + 1) + (cut['flightSprite' + suffix] ? '（表示中）' : '');
+    }
 }
 
 function stopPreview() {
@@ -458,7 +503,7 @@ async function preview(mode = 'still') {
     }
     const relevant = mode === 'sequence' ? edits.slice(selected) : [edits[selected]];
     const assets = relevant.flatMap(cut => [
-        cut.bg, cut.maskBg, cut.character, cut.character2, cut.character3, cut.item, cut.flightSprite, cut.cloudSprite,
+        cut.bg, cut.maskBg, cut.character, cut.character2, cut.character3, cut.item, ...advFlightSuffixes.map(suffix => cut['flightSprite' + suffix]), cut.cloudSprite,
         cut.flyby && 'hiragi_jiki.webp', (cut.missileTurn || cut.effect === 'missilePass') && 'hir_enemy_missile.webp'
     ]).filter(name => name && name !== 'red');
     const layouts = advDialogueLayouts(edits, playlist.routeId);
@@ -516,8 +561,12 @@ function selectCut(index) {
     typing = null;
     selected = index;
     const cut = selectedCut()?.data;
-    if (['main-portrait', 'flight-portrait'].includes($('character-slot').value)) {
-        setCharacterSlot(cut?.flightSprite && !cut.character ? 'flight-portrait' : 'main-portrait');
+    const currentSlot = $('character-slot').value;
+    if (currentSlot === 'main-portrait' || isFlightSlot(currentSlot)) {
+        const firstFlight = advFlightSuffixes.find(suffix => cut?.['flightSprite' + suffix]);
+        const preserveFlight = isFlightSlot(currentSlot) && cut?.['flightSprite' + flightSuffix()];
+        setCharacterSlot(preserveFlight ? currentSlot : firstFlight !== undefined && !cut.character
+            ? flightSlotValue(firstFlight) : 'main-portrait');
     }
     void preview();
     updateSelection();
@@ -579,10 +628,14 @@ function insertCut(before, duplicate = false) {
     const { bg, character, character2, spriteIndex, spriteIndex2, isRight, characterPosition, characterPosition2, character3, characterPosition3, spriteIndex3, characterFlip, characterFlip2, characterFlip3 } = previous;
     const layout = { bg, character, character2, spriteIndex, spriteIndex2, isRight, characterPosition, characterPosition2, character3, characterPosition3, spriteIndex3, characterFlip, characterFlip2, characterFlip3 };
     // Newly inserted dialogue keeps the sky and flight actor unless it has just left.
-    for (const key of ['flightSprite', 'cloudSprite', 'cloudReverse', 'cloudPlateStill']) {
+    const flightFields = advFlightSuffixes.flatMap(suffix => ['flightSprite', ...flightLayoutFields].map(field => field + suffix));
+    for (const key of [...flightFields, 'cloudSprite', 'cloudReverse', 'cloudPlateStill']) {
         if (previous[key] !== undefined) layout[key] = previous[key];
     }
-    if (!before && ['flightExitRight', 'flightRecede'].includes(previous.effect)) delete layout.flightSprite;
+    if (!before && ['flightExitRight', 'flightRecede'].includes(previous.effect)) {
+        const exited = advFlightEffectSuffix(previous);
+        for (const key of ['flightSprite', ...flightLayoutFields]) delete layout[key + exited];
+    }
     if (!before && advPortraitExitFrames(previous)) {
         for (const actor of advPortraitActors(previous, playlist.routeId)) {
             const suffix = actor.suffix;
@@ -700,6 +753,21 @@ for (const key of numericFields) $(key).addEventListener('change', () => {
 $('character-slot').addEventListener('change', event => {
     setCharacterSlot(event.target.value);
 });
+$('flightSprite').addEventListener('change', () => editFlight($('flightSprite').value));
+for (const field of flightLayoutFields) {
+    $(field).addEventListener('change', () => {
+        const key = field + flightSuffix();
+        const value = $(field).valueAsNumber;
+        const [min,max] = ranges[key];
+        edit({ [key]: Number.isNaN(value) ? null : Math.round(Math.max(min,Math.min(max,value))) });
+        showFlightExpressions();
+    });
+}
+for (const button of $('flight-position-presets').querySelectorAll('[data-flight-x]')) {
+    button.addEventListener('click', () => edit({ ['flightX' + flightSuffix()]: Number(button.dataset.flightX) }));
+}
+$('flight-auto-layout').addEventListener('click', () => edit(Object.fromEntries(flightLayoutFields.map(field => [field + flightSuffix(), null]))));
+$('flightEffectTarget').addEventListener('change', () => edit({ flightEffectTarget: $('flightEffectTarget').value ? Number($('flightEffectTarget').value) : null }));
 $('flight-motion-preview').addEventListener('click', () => void preview('single'));
 $('insert-before').addEventListener('click', () => insertCut(true));
 $('insert-after').addEventListener('click', () => insertCut(false));
