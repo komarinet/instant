@@ -165,6 +165,109 @@ window.IceVisuals = (() => {
         color*=.73+.27*smoothstep(17.,75.,dist);
         gl_FragColor=vec4(mix(color,vec3(.51,.68,.79),haze*.78),1.-smoothstep(54.,106.,dist));
     }`;
+    // Coordinates use the sea camera's depth units. Horizontal distances
+    // scale with the viewport so the flight path stays open on narrow phones.
+    const run = 144, speed = 5.8;
+    const field = [];
+    for (const side of [-1,1]) {
+        let n=side<0?4100:6500;
+        const rand=()=>seed(n++);
+        for(let i=0;i<17;i++){
+            const z=(i+rand()*.66)*run/17;
+            const x=side*(3.65+rand()*5.6), size=.65+rand()*1.95;
+            field.push([x,z,size,size*(.42+rand()*.52),.17+rand()*.27,rand()*100]);
+            for(let j=0;j<2;j++){
+                const r=.22+rand()*.55;
+                field.push([x+side*(rand()-.35)*3,z+side*(2+rand()*1.7),r,r*.68,.105+rand()*.13,rand()*100]);
+            }
+        }
+        for(let i=0;i<9;i++){
+            const z=(i+rand()*.44)*run/9;
+            const x=side*(13.5+rand()*6), size=4.2+rand()*3.9;
+            field.push([x,z,size,size*.85,1.6+rand()*3.2,rand()*100]);
+            field.push([x-side*size*.56,z-3,size*.46,size*.43,.9+rand()*1.15,rand()*100]);
+        }
+    }
+    function driftMesh(){
+        const vertices=[];
+        for(const [x,z,rx,rz,height,id] of field){
+            const count=8+Math.floor(seed(id)*5),ring=[];
+            const emit=(p,light)=>vertices.push(...p,x,z,id,light);
+            const triangle=(a,b,c,l)=>{emit(a,l);emit(b,l);emit(c,l);};
+            for(let i=0;i<count;i++){
+                const angle=tau*(i+.26*seed(id+i))/count;
+                const radius=.61+.48*seed(id+i+35);
+                const u=(Math.cos(angle)+.43*Math.sin(angle)*Math.cos(id))*radius*rx;
+                const v=Math.sin(angle)*radius*rz;
+                const top=height*(.56+.52*seed(id+i+73)+.19*Math.sin(angle+id));
+                ring.push([[u*1.22,-1.65,v*1.22],[u,top*.76,v],[u*.87,top,v*.87]]);
+            }
+            for(let i=0;i<count;i++){
+                const a=ring[i], b=ring[(i+1)%count];
+                const dx=b[1][0]-a[1][0],dz=b[1][2]-a[1][2];
+                const light=.42+.32*(dx*.62-dz*.78)/Math.hypot(dx,dz)+.15*seed(id+i+300);
+                triangle(a[0],b[0],b[1],light);triangle(a[0],b[1],a[1],light);
+                triangle(a[1],b[1],b[2],1.1+light*.45);triangle(a[1],b[2],a[2],1.1+light*.45);
+                triangle(a[2],b[2],[0,height*1.05,0],2+.16*seed(id+i+12));
+            }
+        }
+        return new Float32Array(vertices);
+    }
+    const driftVS=`
+    attribute vec3 local,center;
+    attribute float light;
+    uniform float ratio,clock;
+    varying vec3 stone;
+    varying float sun,depth;
+    void main(){
+        float z=mod(center.y-clock*${speed},${run}.0);
+        float bob=sin(clock*1.46+center.z)*.115+sin(clock*.83+center.x)*.075;
+        vec3 p=vec3((center.x+local.x)*ratio,local.y+bob,z+local.z);
+        stone=local+vec3(center.x,0.,center.y);
+        sun=light;depth=p.z;
+        gl_Position=vec4(p.x*1.83/ratio,p.z*.91-1.83*(7.6-p.y),p.z*.94-4.,p.z);
+    }`;
+    const driftFS=`
+    precision highp float;
+    uniform sampler2D detail;
+    varying vec3 stone;
+    varying float sun,depth;
+    void main(){
+        vec2 uv=stone.xz+vec2(.23,.08)*stone.y;
+        float grain=texture2D(detail,uv*.075).r;
+        float vein=texture2D(detail,uv*.026+vec2(0.,stone.y*.003)).r;
+        vec3 ice=mix(vec3(.035,.19,.31),vec3(.38,.70,.80),sun*.75+vein*.24);
+        ice+=vec3(.06,.13,.14)*smoothstep(-.16,.22,stone.y);
+        vec3 snow=vec3(.64,.78,.87)+vec3(.16,.13,.10)*(grain*.6+vein*.4+sun-2.);
+        vec3 col=sun>1.9?snow:(sun>1.?mix(ice,snow+.16,.60):ice);
+        col+=.07*(grain-.5);
+        float seam=1.-smoothstep(.0,.045,abs(vein-.49));
+        col*=1.-.085*seam;
+        col=mix(vec3(.07,.28,.38),col,smoothstep(-.48,.13,stone.y));
+        col*=.84+.16*smoothstep(6.,26.,depth);
+        col=mix(col,vec3(.51,.68,.79),smoothstep(14.,106.,depth)*.93);
+        gl_FragColor=vec4(col,1.);
+    }`;
+    function fallbackDrift(c,w,h,t){
+        const focal=h*.915;
+        for(const [x,z,rx,rz,height,id] of field){
+            const d=fract((z-t*speed/60)/run)*run;
+            if(d<5||d>100)continue;
+            const cx=w*(.5+.915*x/d),cy=h*.045+focal*7.6/d;
+            const rw=.915*w*rx/d,rh=focal*7.6*rz/(d*d);
+            if(cx+rw<0||cx-rw>w||cy-rh>h+height*focal/d)continue;
+            c.save();c.translate(cx,cy);c.globalAlpha*=Math.min(1,(100-d)/60)*.88;
+            for(let j=0;j<2;j++){
+                c.fillStyle=j?'#c6dfed':'#458aa7';c.beginPath();
+                for(let k=0;k<9;k++){
+                    const a=k*tau/9,r=.72+.33*seed(id+k);
+                    c.lineTo(Math.cos(a)*rw*r,Math.sin(a)*rh*r-j*height*focal/d);
+                }
+                c.closePath();c.fill();
+            }
+            c.restore();
+        }
+    }
     const actorVS=`
     attribute vec3 vertex; attribute vec3 paint;
     uniform vec4 rect;
@@ -267,6 +370,10 @@ window.IceVisuals = (() => {
         }
         const V=gl.ARRAY_BUFFER,I=gl.ELEMENT_ARRAY_BUFFER;
         const vbo=buffer(V,new Float32Array(water)),ibo=buffer(I,new Uint16Array(ids));
+        const drift=program(driftVS,driftFS),floes=driftMesh();
+        const driftBuffer=buffer(V,floes);
+        const driftClock=gl.getUniformLocation(drift,'clock'),driftRatio=gl.getUniformLocation(drift,'ratio');
+        const driftAttributes=['local','center','light'].map(name=>gl.getAttribLocation(drift,name));
         const noise=texture(),king=texture(assets['ice_king.webp']),pack=texture(assets['ice_pack.webp']);
         const [table,bin]=payload;
         const mesh=buffer(V,new Int16Array(bin)),index=buffer(I,new Uint16Array(bin));
@@ -282,6 +389,15 @@ window.IceVisuals = (() => {
             gl.enableVertexAttribArray(grid);gl.vertexAttribPointer(grid,2,gl.FLOAT,false,0,0);
             gl.drawElements(gl.TRIANGLES,ids.length,gl.UNSIGNED_SHORT,0);
             gl.disableVertexAttribArray(grid);
+            // Keep the wave depth buffer for natural occlusion along the ice waterline.
+            gl.useProgram(drift);gl.bindBuffer(V,driftBuffer);
+            gl.uniform1f(driftClock,t/60);gl.uniform1f(driftRatio,w/h);
+            for(let i=0;i<3;i++){
+                const loc=driftAttributes[i];
+                gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,i===2?1:3,gl.FLOAT,false,28,i*12);
+            }
+            gl.drawArrays(gl.TRIANGLES,0,floes.length/7);
+            for(const loc of driftAttributes)gl.disableVertexAttribArray(loc);
             gl.clear(gl.DEPTH_BUFFER_BIT);
             gl.useProgram(actor);gl.bindBuffer(V,mesh);gl.bindBuffer(I,index);
             gl.enableVertexAttribArray(pos);gl.enableVertexAttribArray(uv);
@@ -310,7 +426,7 @@ window.IceVisuals = (() => {
         const assets=s.advManager.assets, bg=assets['ice_sea.webp'];
         c.fillStyle='#113451';c.fillRect(-10,-10,w+20,h+20);
         if(bg?.naturalWidth){
-            const shift=Math.sin(t*.016)*.012*w;
+            const shift=Math.sin(t*.016)*.006*w;
             c.drawImage(bg,-.04*w+shift,-h*.29,w*1.08,h*1.05);
             c.drawImage(bg,0,bg.height*.47,bg.width,bg.height*.53,-.04*w,h*.28,w*1.08,h*.78);
         }
@@ -326,6 +442,7 @@ window.IceVisuals = (() => {
                 c.ellipse(w*seed(i+20),h*(.19+.88*a*a),w*(.02+a*.09),h*.014,0,.08,2.89);c.stroke();
             }
         }
+        if(!renderer)fallbackDrift(c,w,h,t);
         snow(c,w,h,t,false);
     }
     return {preload,dialogue,ocean,spire,halo,weather,weatherType,weatherIntensity};
