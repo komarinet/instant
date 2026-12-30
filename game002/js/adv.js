@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.69";
+const VER_ADV = "0.4.70";
 
 // Pixels measured on the transparent full-length portraits.
 const advCast = Object.freeze({
@@ -1480,7 +1480,7 @@ class ADVManager {
             }
         }
 
-        if (currentMsg.bg?.startsWith('ice_')) {
+        if (currentMsg.bg?.startsWith('ice_') || window.IceVisuals.weatherType(currentMsg) !== 'none') {
             window.IceVisuals.dialogue(ctx, currentMsg, this.assets, gameX, gameY,
                 gameWidth, visualAreaHeight, still ? 0 : performance.now()/16.667);
         }

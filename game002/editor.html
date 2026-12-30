@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>イベントエディター | RE:CAUSES</title>
-    <link rel="stylesheet" href="editor.css?v=flightLayout2">
+    <link rel="stylesheet" href="editor.css?v=weather1">
 </head>
 <body>
     <header>
@@ -109,6 +109,17 @@
                         <label class="check"><input id="cloudReverse" type="checkbox"> 雲の流れを反転（前方視点）</label>
                         <label class="check"><input id="cloudPlateStill" type="checkbox"> 背景は固定（雲のみ動く）</label>
                         <button id="backgrounds" type="button">背景を画像で選ぶ</button>
+                        <fieldset>
+                            <legend>環境演出</legend>
+                            <label>天候 <select id="weather">
+                                <option value="">自動（背景に合わせる）</option>
+                                <option value="none">なし</option><option value="snow">降雪</option>
+                                <option value="blizzard">吹雪</option><option value="rain">雨</option><option value="fog">霧</option>
+                            </select></label>
+                            <button id="weather-images" type="button">環境演出を画像で選ぶ</button>
+                            <label>強さ（%） <input id="weatherStrength" type="number" min="0" max="100" step="1" placeholder="100" inputmode="numeric"></label>
+                            <button id="weather-play" type="button">環境演出を再生</button>
+                        </fieldset>
                     </section>
                     <section id="panel-item" role="tabpanel" aria-labelledby="tab-item" class="editor-panel" hidden>
                         <label>アイテム画像 <select id="item"></select></label>
@@ -119,6 +130,7 @@
                     <section id="panel-effect" role="tabpanel" aria-labelledby="tab-effect" class="editor-panel" hidden>
                         <button id="play-cut" type="button">このコマの演出を再生</button>
                         <label>画面・立ち絵の演出 <select id="effect"></select></label>
+                        <button id="effect-images" type="button">演出を画像で選ぶ</button>
                         <label id="flight-target-control" hidden>飛行演出の対象 <select id="flightEffectTarget">
                             <option value="">自動（最初の飛行立ち絵）</option>
                             <option value="1">飛行立ち絵 1</option><option value="2">飛行立ち絵 2</option><option value="3">飛行立ち絵 3</option>
@@ -153,6 +165,14 @@
         </div>
         <div id="background-gallery"></div>
     </dialog>
+    <dialog id="effect-dialog" aria-labelledby="effect-title">
+        <div class="field-header">
+            <h2 id="effect-title">演出を選ぶ</h2>
+            <form method="dialog"><button>閉じる</button></form>
+        </div>
+        <p id="effect-hint" class="effect-hint"></p>
+        <div id="effect-gallery" class="effect-gallery"></div>
+    </dialog>
     <template id="portrait-fields">
         <legend></legend>
         <label>立ち絵 <select class="portrait"></select></label>
@@ -172,8 +192,8 @@
     <script src="js/scenario_kagami.js"></script>
     <script src="js/scenario_godai.js"></script>
     <script src="js/scenario_jingu.js"></script>
-    <script src="js/ice_visuals.js?v=1"></script>
-<script src="js/adv.js?v=flightLayout2"></script>
-    <script type="module" src="js/editor.js?v=flightLayout2"></script>
+    <script src="js/ice_visuals.js?v=weather1"></script>
+<script src="js/adv.js?v=weather1"></script>
+    <script type="module" src="js/editor.js?v=weather1"></script>
 </body>
 </html>

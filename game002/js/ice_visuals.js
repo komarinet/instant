@@ -3,20 +3,71 @@ window.IceVisuals = (() => {
     const tau = 2*Math.PI;
     const fract = n => n-Math.floor(n);
     const seed = i => fract(Math.sin(137.17*i+4.8)*14379.93);
-    function snow(c,w,h,t,dense) {
+    function snow(c,w,h,t,dense,strength=1) {
         const gust = 1 + .35*Math.sin(t*.027);
         for (let n=0;n<3;n++) {
             const v = (1+n*.84)*(dense?1:.67);
             c.strokeStyle = 'rgba(225,250,255,'+((dense?.29:.14)+n*.09)+')';
             c.lineWidth = .62+n*.59;
             c.beginPath();
-            for(let i=n*120;i<n*120+(dense?115:54);i++){
+            for(let i=n*120;i<n*120+Math.ceil((dense?115:54)*strength);i++){
                 const x=fract(seed(i)-v*(t*3.2+16*Math.sin(t*.035))/(w+50))*(w+50)-25;
                 const y=fract(seed(i+780)+t*v*1.8/(h+30))*(h+30)-15;
                 c.moveTo(x,y); c.lineTo(x-v*4*gust,y+2*v);
             }
             c.stroke();
         }
+    }
+    // Weather is a separate, continuous overlay; an absent choice keeps the original ice backgrounds.
+    function weatherType(cut) {
+        if (['none','snow','blizzard','rain','fog'].includes(cut.weather)) return cut.weather;
+        return cut.bg === 'ice_sea.webp' ? 'blizzard' : cut.bg?.startsWith('ice_') ? 'snow' : 'none';
+    }
+    function weatherIntensity(cut) {
+        return typeof cut.weatherStrength === 'number' && Number.isFinite(cut.weatherStrength)
+            ? Math.max(0, Math.min(100,cut.weatherStrength))/100 : 1;
+    }
+    function rain(c,w,h,t,strength) {
+        for(let n=0;n<3;n++){
+            const v=1+n*.52;
+            c.strokeStyle='rgba(192,221,245,'+(.23+n*.10)+')';
+            c.lineWidth=.65+n*.42;
+            c.beginPath();
+            for(let i=0;i<Math.ceil((65+n*13)*strength);i++){
+                const j=i+n*150+1600;
+                const x=fract(seed(j)-t*v*1.1/(w+40))*(w+40)-20;
+                const y=fract(seed(j+600)+t*v*9/(h+45))*(h+45)-22;
+                const len=(9+seed(j+900)*7)*v;
+                c.moveTo(x,y);c.lineTo(x-len*.13,y+len);
+            }
+            c.stroke();
+        }
+    }
+    function fog(c,w,h,t,strength) {
+        c.fillStyle='rgba(201,215,224,'+(.16*strength)+')';
+        c.fillRect(0,0,w,h);
+        // Wide, soft banks drift at different speeds and heights without a hard edge.
+        for(let i=0;i<7;i++){
+            const r=Math.max(w*.56,h*.36);
+            const x=fract(seed(i+2600)+t*(.00016+i*.000035))*(w+2*r)-r;
+            const y=h*(.3+seed(i+2800)*.65);
+            c.save();c.translate(x,y);c.scale(1,.44+seed(i+2900)*.19);
+            const g=c.createRadialGradient(0,0,0,0,0,r);
+            g.addColorStop(0,'rgba(214,229,237,'+(.37*strength)+')');
+            g.addColorStop(.55,'rgba(199,215,226,'+(.17*strength)+')');
+            g.addColorStop(1,'rgba(192,211,223,0)');
+            c.fillStyle=g;c.fillRect(-r,-r,r*2,r*2);c.restore();
+        }
+    }
+    function weather(c,cut,x,y,w,h,t){
+        const type=weatherType(cut), strength=weatherIntensity(cut);
+        if(type==='none'||strength===0||w<=0||h<=0)return;
+        c.save();c.translate(x,y);c.beginPath();c.rect(0,0,w,h);c.clip();
+        c.globalAlpha*=.35+.65*strength;
+        if(type==='fog')fog(c,w,h,t,strength);
+        else if(type==='rain')rain(c,w,h,t,strength);
+        else snow(c,w,h,t,type==='blizzard',strength);
+        c.restore();
     }
     function spire(c,x,y,w,h,lean) {
         c.save(); c.translate(x,y); c.transform(w,0,lean*w,h,0,0);
@@ -43,7 +94,7 @@ window.IceVisuals = (() => {
     }
     function dialogue(c,cut,assets,x,y,w,h,t){
         c.save(); c.translate(x,y);c.beginPath();c.rect(0,0,w,h);c.clip();
-        if(cut.flightSprite==='ice_king.webp'){
+        if(cut.bg?.startsWith('ice_') && cut.flightSprite==='ice_king.webp'){
             c.fillStyle='#04184562'; c.fillRect(0,0,w,h);
             for(const side of [-1,1])for(let i=0;i<6;i++){
                 let d=seed(i+side*25);
@@ -55,7 +106,8 @@ window.IceVisuals = (() => {
             halo(c,w/2,cy,r*.97);
             if(a?.naturalWidth)c.drawImage(a,w*.5-r,cy-r/1.5,2*r,r*4/3);
         }
-        snow(c,w,h,t,cut.bg==='ice_sea.webp');c.restore();
+        c.restore();
+        weather(c,cut,x,y,w,h,t);
     }
 
     // Displaced perspective grid. Re-sample the sea in world space while
@@ -276,5 +328,5 @@ window.IceVisuals = (() => {
         }
         snow(c,w,h,t,false);
     }
-    return {preload,dialogue,ocean,spire,halo};
+    return {preload,dialogue,ocean,spire,halo,weather,weatherType,weatherIntensity};
 })();

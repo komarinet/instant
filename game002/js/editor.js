@@ -30,6 +30,9 @@ const effectNames = {
     whiteout: '白転', blackout: '暗転', fadeFromBlack: '暗転明け',
     flashRed: '赤フラッシュ', flashWhite: '白フラッシュ', pulse: 'ゆっくり点滅', stripeFade: '背景のストライプフェード', magicCutin: '柊・口元アップと魔法光', flightExitRight: '飛行立ち絵が右へ飛び去る', flightApproach: '飛行立ち絵が手前へ急接近', flightRecede: '飛行立ち絵が奥へ飛び去る', missilePass: 'ミサイルが至近を通過', fortressRise: '地割れ・要塞出現', fallingDebris: '瓦礫落下・地響き', fortressBlast: '要塞の爆発', fortressCollapse: '要塞の爆発・崩壊', flightEnterLeft: '飛行立ち絵が左から入る'
 };
+const weatherNames = { none: 'なし', snow: '降雪', blizzard: '吹雪', rain: '雨', fog: '霧' };
+fieldNames.weather = '環境演出';
+fieldNames.weatherStrength = '環境演出の強さ（%）';
 const positions = { left: '左', center: '中央', right: '右' };
 const itemNames = {
     'phone2.webp': '着信中の電話', 'phone3.webp': '電話', 'potable.webp': '受信機',
@@ -43,10 +46,10 @@ const speakers = new Set();
 const items = new Set();
 const flightSprites = new Set();
 const cloudSprites = new Set();
-const selectFields = ['bg', 'cloudSprite', 'item', 'itemPosition', 'effect', 'maskBg', 'advanceMode', 'bgm', 'sound', 'se'];
+const selectFields = ['weather', 'bg', 'cloudSprite', 'item', 'itemPosition', 'effect', 'maskBg', 'advanceMode', 'bgm', 'sound', 'se'];
 const checkFields = ['itemFrame', 'flyby', 'missileTurn', 'magicGlow', 'cloudReverse', 'cloudPlateStill'];
-const numericFields = ['itemScale', 'effectFrames', 'effectStrength'];
-const ranges = { itemScale: [25, 150], effectFrames: [6, 900], effectStrength: [0, 100], delay: [0, 3600],
+const numericFields = ['weatherStrength', 'itemScale', 'effectFrames', 'effectStrength'];
+const ranges = { weatherStrength: [0,100], itemScale: [25, 150], effectFrames: [6, 900], effectStrength: [0, 100], delay: [0, 3600],
     maskDelay: [1, 3600], visualFrames: [1, 3600], flightEffectTarget: [1, 3] };
 const flightLayoutFields = ['flightX','flightY','flightScale'];
 for (const [i, suffix] of advFlightSuffixes.entries()) {
@@ -57,7 +60,7 @@ for (const [i, suffix] of advFlightSuffixes.entries()) {
     }
 }
 fieldNames.flightEffectTarget = '飛行演出の対象';
-const choices = { bg: null, maskBg: null, character: null, character2: null, flightSprite: flightSprites, cloudSprite: cloudSprites, item: items, effect: new Set(Object.keys(effectNames)),
+const choices = { weather: new Set(Object.keys(weatherNames)), bg: null, maskBg: null, character: null, character2: null, flightSprite: flightSprites, cloudSprite: cloudSprites, item: items, effect: new Set(Object.keys(effectNames)),
     itemPosition: new Set(Object.keys(positions)), characterPosition: new Set(Object.keys(positions)),
     characterPosition2: new Set(Object.keys(positions)), advanceMode: new Set(['auto', 'manual']), bgm: bgms, sound: sounds, se: specialSounds };
 const $ = id => document.getElementById(id);
@@ -82,6 +85,7 @@ let requestId = 0;
 let frameId;
 let manager = null;
 let playing = false;
+let weatherPreview = false;
 let audioReady = false;
 
 for (const [routeId, name] of Object.entries(routeNames)) {
@@ -419,6 +423,11 @@ function renderFields() {
     for (const key of checkFields) $(key).checked = cut[key] ?? key === 'itemFrame';
     for (const key of numericFields) $(key).value = key === 'effectFrames' && cut[key] !== undefined
         ? Number((cut[key] / 60).toFixed(2)) : cut[key] ?? '';
+    const automaticWeather = window.IceVisuals.weatherType({ bg: cut.bg });
+    $('weather').options[0].textContent = '自動（' + weatherNames[automaticWeather] + '）';
+    const activeWeather = window.IceVisuals.weatherType(cut);
+    $('weatherStrength').disabled = activeWeather === 'none';
+    $('weather-play').disabled = activeWeather === 'none' || window.IceVisuals.weatherIntensity(cut) === 0;
     $('effectFrames').placeholder = Number((advEffectFrames(cut) / 60).toFixed(2));
     $('cut-note').value = row?.note ?? '';
     $('cut-note').disabled = !row;
@@ -460,6 +469,8 @@ function stopPreview() {
     }
     if (playing && audioReady) soundManager.stopBGM();
     playing = false;
+    weatherPreview = false;
+    $('weather-play').textContent = '環境演出を再生';
     $('play').textContent = '再生';
     $('play').setAttribute('aria-label', 'ここから再生');
 }
@@ -486,14 +497,16 @@ async function preview(mode = 'still') {
     }
     const token = requestId;
     const play = mode !== 'still';
-    const display = new ADVManager({ routeId: playlist.routeId, audio: play && $('audio').checked });
-    display.holdCut = mode === 'single' && (advPortraitExitFrames(edits[selected]) > 0 || ['flightExitRight', 'flightApproach', 'flightRecede', 'missilePass', 'fortressRise', 'flightEnterLeft', 'fortressBlast', 'fortressCollapse'].includes(edits[selected].effect));
+    const display = new ADVManager({ routeId: playlist.routeId, audio: play && mode !== 'weather' && $('audio').checked });
+    display.holdCut = mode === 'weather' || mode === 'single' && (advPortraitExitFrames(edits[selected]) > 0 || ['flightExitRight', 'flightApproach', 'flightRecede', 'missilePass', 'fortressRise', 'flightEnterLeft', 'fortressBlast', 'fortressCollapse'].includes(edits[selected].effect));
     display.setAutoPlay(mode === 'sequence' && $('preview-auto').checked);
     display.assets = thumbnails.assets;
     display.imageRequests = thumbnails.imageRequests;
     manager = display;
     if (play) {
         playing = true;
+        weatherPreview = mode === 'weather';
+        if (weatherPreview) $('weather-play').textContent = '環境演出を停止';
         $('play').textContent = '停止';
         $('play').setAttribute('aria-label', '停止');
         if (display.audio && !audioReady) {
@@ -517,9 +530,9 @@ async function preview(mode = 'still') {
         const lastBgm = edits.slice(0, selected).findLast(cut => cut.bgm)?.bgm;
         if (lastBgm && lastBgm !== 'stop') soundManager.playBGM(lastBgm);
     }
-    const rendered = mode === 'single' ? edits.slice(0, startIndex + 1) : edits;
+    const rendered = mode === 'sequence' ? edits : edits.slice(0, startIndex + 1);
     display.start(rendered, () => {
-        if (token === requestId && playing) selectCut(mode === 'single' ? startIndex : edits.length - 1);
+        if (token === requestId && playing) selectCut(mode === 'sequence' ? edits.length - 1 : startIndex);
     }, selected);
     display.dialogueLayouts = layouts;
     if (!play) {
@@ -629,7 +642,7 @@ function insertCut(before, duplicate = false) {
     const layout = { bg, character, character2, spriteIndex, spriteIndex2, isRight, characterPosition, characterPosition2, character3, characterPosition3, spriteIndex3, characterFlip, characterFlip2, characterFlip3 };
     // Newly inserted dialogue keeps the sky and flight actor unless it has just left.
     const flightFields = advFlightSuffixes.flatMap(suffix => ['flightSprite', ...flightLayoutFields].map(field => field + suffix));
-    for (const key of [...flightFields, 'cloudSprite', 'cloudReverse', 'cloudPlateStill']) {
+    for (const key of [...flightFields, 'cloudSprite', 'cloudReverse', 'cloudPlateStill', 'weather', 'weatherStrength']) {
         if (previous[key] !== undefined) layout[key] = previous[key];
     }
     if (!before && ['flightExitRight', 'flightRecede'].includes(previous.effect)) {
@@ -711,6 +724,7 @@ function openCut(sceneId, index) {
 canvas.addEventListener('click', () => {
     if (!manager?.isActive) return;
     if (playing) {
+        if (weatherPreview) { selectCut(selected); return; }
         manager.next();
         return;
     }
@@ -719,18 +733,19 @@ canvas.addEventListener('click', () => {
     drawPreview(true);
 });
 $('preview-auto').addEventListener('change', () => {
-    if (playing) manager.setAutoPlay($('preview-auto').checked);
+    if (playing && !weatherPreview) manager.setAutoPlay($('preview-auto').checked);
 });
 route.addEventListener('change', selectRoute);
 scenePicker.addEventListener('change', selectScene);
 $('cut-picker').addEventListener('change', event => selectCut(event.target.selectedIndex));
 $('previous').addEventListener('click', () => selectCut(selected - 1));
 $('next').addEventListener('click', () => {
-    if (!playing || !manager?.isActive || manager.currentScenario.length !== draft().cuts.length) selectCut(selected + 1);
+    if (!playing || weatherPreview || !manager?.isActive || manager.currentScenario.length !== draft().cuts.length) selectCut(selected + 1);
     else manager.next();
 });
 $('play').addEventListener('click', () => playing ? selectCut(selected) : void preview('sequence'));
 $('play-cut').addEventListener('click', () => void preview('single'));
+$('weather-play').addEventListener('click', () => weatherPreview ? selectCut(selected) : void preview('weather'));
 $('audio').addEventListener('change', () => { if (playing) selectCut(selected); });
 speakerChoice.addEventListener('change', () => {
     if (speakerChoice.value) edit({ speaker: speakerChoice.value });
@@ -829,6 +844,132 @@ $('backgrounds').addEventListener('click', () => {
     }
     dialog.showModal();
 });
+const effectDialog = $('effect-dialog');
+const effectGallery = $('effect-gallery');
+let galleryGeneration = 0;
+effectDialog.addEventListener('close', () => { if (!effectDialog.open) galleryGeneration++; });
+function galleryCard(label, key, selectedValue, onSelect) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.value = key;
+    button.setAttribute('aria-pressed', String(key === selectedValue));
+    const thumb = document.createElement('canvas');
+    thumb.width = 200; thumb.height = 120;
+    thumb.setAttribute('aria-hidden','true');
+    const title = document.createElement('span');
+    title.textContent = label;
+    button.append(thumb, title);
+    button.addEventListener('click', () => {
+        effectDialog.close();
+        onSelect(key);
+    });
+    effectGallery.append(button);
+    return thumb;
+}
+function galleryPlate(context, image, width, height, red = false) {
+    const gradient = context.createLinearGradient(0,0,0,height);
+    gradient.addColorStop(0,'#20354a'); gradient.addColorStop(1,'#7899ae');
+    context.fillStyle = red ? '#aa0000' : gradient;
+    context.fillRect(0,0,width,height);
+    if (image?.naturalWidth) {
+        const scale = Math.max(width/image.width,height/image.height);
+        const w=image.width*scale,h=image.height*scale;
+        context.drawImage(image,(width-w)/2,(height-h)/2,w,h);
+    }
+}
+async function showWeatherGallery() {
+    const cut = { ...selectedCut().data };
+    const token = ++galleryGeneration;
+    $('effect-title').textContent = '環境演出を画像で選ぶ';
+    $('effect-hint').textContent = '現在の背景に強さ100%で重ねた見本です。';
+    effectGallery.replaceChildren();
+    const entries = [['','自動（'+weatherNames[window.IceVisuals.weatherType({bg:cut.bg})]+'）'], ...Object.entries(weatherNames)];
+    const cards = entries.map(([key,label]) => [key,galleryCard(label,key,cut.weather ?? '',value=>edit({weather:value || null}))]);
+    effectDialog.showModal();
+    const render = () => {
+        if (token !== galleryGeneration) return;
+        for (const [key,thumb] of cards) {
+            const surface=document.createElement('canvas');
+            surface.width=350;surface.height=210;
+            const context=surface.getContext('2d');
+            galleryPlate(context, thumbnails.assets[cut.bg], surface.width,surface.height,cut.bg==='red');
+            const sample={bg:cut.bg,weather:key||undefined};
+            window.IceVisuals.weather(context,sample,0,0,surface.width,surface.height,80);
+            thumb.getContext('2d').drawImage(surface,0,0,thumb.width,thumb.height);
+        }
+    };
+    render();
+    if (cut.bg && cut.bg !== 'red') { await thumbnails.loadImages([cut.bg]); render(); }
+}
+const effectExamples = new Map();
+for (const scene of scenes.values()) for (const cut of scene.cuts) {
+    if (cut.effect && !effectExamples.has(cut.effect)) effectExamples.set(cut.effect,{cut,routeId:scene.routeId});
+}
+function effectExample(effect) {
+    const existing = effectExamples.get(effect);
+    if (existing) return existing;
+    return { routeId:'hiragi', cut: { bg:'bluesky.webp', character:'hiragi01.webp', spriteIndex:0,
+        ...(effect ? {effect} : {}), speaker:'柊', text:'演出の見本' } };
+}
+async function drawEffectExample(thumb, effect, token) {
+    const {cut:source,routeId} = effectExample(effect);
+    const cut = {...source,advanceMode:'manual'};
+    const names = [cut.bg,cut.maskBg,cut.character,cut.character2,cut.character3,cut.item,cut.cloudSprite,
+        ...advFlightSuffixes.map(suffix=>cut['flightSprite'+suffix]),
+        cut.flyby&&'hiragi_jiki.webp',(cut.missileTurn||effect==='missilePass')&&'hir_enemy_missile.webp'].filter(name=>name&&name!=='red');
+    await thumbnails.loadImages(names);
+    if(token!==galleryGeneration)return;
+    const surface=document.createElement('canvas');
+    const dpr=window.devicePixelRatio||1;
+    surface.width=Math.round(360*dpr);surface.height=Math.round(640*dpr);
+    const sc=surface.getContext('2d'), target=thumb.getContext('2d');
+    const display=new ADVManager({routeId,audio:false});
+    display.assets=thumbnails.assets;display.holdCut=true;display.start([cut],()=>{});
+    const duration=advEffectFrames(cut);
+    const f1 = ['flashWhite','flashRed','fadeFromBlack','fadeIn'].includes(effect) ? .04 : .12;
+    const f2 = ['flashWhite','flashRed','fadeFromBlack','fadeIn'].includes(effect) ? .64 : .58;
+    const frames=effect?[f1,f2]:[.4];
+    // Crop only the game illustration, not dialogue or editor controls.
+    for(const [index,fraction] of frames.entries()){
+        const frame=Math.round(duration*fraction);
+        display.visualTimer=display.cloudTimer=display.debrisTimer=frame;
+        display.fadeTimer=display.bgEffectTimer=frame;
+        sc.setTransform(dpr,0,0,dpr,0,0);
+        sc.clearRect(0,0,360,640);
+        display.draw(sc,surface,false,false);
+        const tileW=thumb.width/frames.length;
+        const sourceW=360*.96, sourceH=430;
+        // Fit the entire sample scene in each tile (no cropping of animation endpoints).
+        const scale=Math.min(tileW/sourceW,thumb.height/sourceH);
+        const dw=sourceW*scale,dh=sourceH*scale;
+        target.fillStyle='#101b27';target.fillRect(index*tileW,0,tileW,thumb.height);
+        target.drawImage(surface,((360-sourceW)/2)*dpr,54*dpr,sourceW*dpr,sourceH*dpr,
+            index*tileW+(tileW-dw)/2,(thumb.height-dh)/2,dw,dh);
+    }
+    display.isActive=false;clearTimeout(display.transitionTimeout);
+}
+async function showEffectGallery() {
+    const token=++galleryGeneration;
+    const current=selectedCut()?.data.effect??'';
+    $('effect-title').textContent='演出を画像で選ぶ';
+    $('effect-hint').textContent='ゲーム内の演出例です。選択しても現在の背景・立ち絵は変わりません。';
+    effectGallery.replaceChildren();
+    const cards=[['','演出なし'],...Object.entries(effectNames)].map(([key,label])=>[key,galleryCard(label,key,current,value=>edit({effect:value||null}))]);
+    effectDialog.showModal();
+    // Build samples progressively with a small bounded number of concurrent image loads.
+    let nextCard=0;
+    const worker=async()=>{
+        while(token===galleryGeneration&&nextCard<cards.length){
+            const [key,thumb]=cards[nextCard++];
+            try { await drawEffectExample(thumb,key,token); }
+            catch(error) { console.warn('演出見本:',key,error); }
+            await new Promise(resolve=>requestAnimationFrame(resolve));
+        }
+    };
+    await Promise.all([worker(),worker(),worker()]);
+}
+$('weather-images').addEventListener('click',()=>void showWeatherGallery());
+$('effect-images').addEventListener('click',()=>void showEffectGallery());
 const currentPlan = () => makePlan(GAME_VERSION, scenes, drafts);
 $('export-plan').addEventListener('click', () => {
     $('plan-menu').open = false;

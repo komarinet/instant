@@ -182,3 +182,11 @@ main { width: 100%; min-height: 0; display: grid; grid-template-rows: auto 1fr; 
 .flight-position-hint { font-size: .74rem; color: var(--muted); line-height: 1.35; }
 #flight-position-presets { display: flex; gap: .3rem; flex-wrap: wrap; }
 #flight-position-presets button { flex: 1 1 auto; font-size: .78rem; padding: .35rem; }
+
+
+.effect-hint { color: var(--muted); font-size: .85rem; margin-top: .5rem; }
+.effect-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .55rem; margin-top: .8rem; }
+.effect-gallery button { display: grid; align-content: start; gap: .3rem; padding: .3rem; overflow-wrap: anywhere; font-size: .88rem; text-align: left; }
+.effect-gallery button[aria-pressed=true] { border-color: var(--accent); background: #163635; }
+.effect-gallery canvas { display: block; width: 100%; aspect-ratio: 5 / 3; background: #26394a; border-radius: .22rem; }
+@media (max-width: 400px) { .effect-gallery { grid-template-columns: repeat(2,minmax(0,1fr)); } }
