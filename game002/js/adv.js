@@ -1,4 +1,4 @@
-const VER_ADV = "0.4.66";
+const VER_ADV = "0.4.68";
 
 // Pixels measured on the transparent full-length portraits.
 const advCast = Object.freeze({
@@ -577,7 +577,35 @@ function advDrawMissilePass(ctx, img, x, y, w, h, frame, duration) {
 // The red phone is tethered to the waist when both hands are occupied.
 // Its local attachment points follow the exact sprite transform, including
 // the camera pass, so existing artwork and the character's proportions stay intact.
+// The complete front-flight expression set shares the original body and phone anchor.
+const advFrontFlightExpressions = Object.freeze({
+    'hir_flight_front_smile.webp': '柊・正面飛行（明るい笑顔）',
+    'hir_flight_front_worried.webp': '柊・正面飛行（困り顔）',
+    'hir_flight_front_cry.webp': '柊・正面飛行（泣き顔）',
+    'hir_flight_front_cry_motion.webp': '柊・正面飛行（泣きモーション）',
+    'hir_flight_front_pale.webp': '柊・正面飛行（青ざめ）',
+    'hir_flight_front_panic.webp': '柊・正面飛行（焦り）',
+    'hir_flight_front_blush.webp': '柊・正面飛行（照れ）',
+    'hir_flight_front_closed.webp': '柊・正面飛行（目閉じ）',
+    'hir_flight_front_serious.webp': '柊・正面飛行（真面目）',
+    'hir_flight_front_smug.webp': '柊・正面飛行（小馬鹿にする）',
+    'hir_flight_front_cry_wail.webp': '柊・正面飛行（泣き叫ぶ）',
+    'hir_flight_front_laugh.webp': '柊・正面飛行（目を閉じて笑う）'
+});
+const advCryMotionKey = 'hir_flight_front_cry_motion.webp';
+const advCryMotionFrames = Object.freeze([
+    'hir_flight_front_cry.webp', advCryMotionKey,
+    'hir_flight_front_cry_wail.webp'
+]);
+function advCryFrame(frame, still) {
+    if (still) return advCryMotionKey;
+    const phase = ((frame % 80) + 80) % 80;
+    if (phase < 22 || phase >= 64) return advCryMotionFrames[0];
+    if (phase < 36 || phase >= 51) return advCryMotionKey;
+    return advCryMotionFrames[2];
+}
 const advFlightPhoneAnchors = Object.freeze({
+    ...Object.fromEntries(Object.keys(advFrontFlightExpressions).map(key => [key, [.735, .513, .128]])),
     'hir_flight_angry.webp': [.468, .538, .137],
     'hir_flight_front_00.webp': [.735, .513, .128],
     'hir_flight_front_01.webp': [.735, .513, .128],
@@ -594,10 +622,16 @@ function advDrawFlightPhone(ctx, phone, key, rect, x, y, w, h) {
     ctx.drawImage(phone, px, py, pw, ph);
 }
 
-function advDrawFlightActor(ctx, img, x, y, w, h, frame, duration, exiting, still, entering = false, phone = null, key = null) {
+function advDrawFlightActor(ctx, img, x, y, w, h, frame, duration, exiting, still, entering = false, phone = null, key = null, sobFrame = null) {
     if (!img?.naturalWidth || img.height <= 0 || w <= 0 || h <= 0) return;
     const rect = advFlightBounds(img, x, y, w, h, frame, duration, exiting, still, entering);
     if (rect.gone) return;
+    if (sobFrame !== null && !still && !entering && !exiting) {
+        const phase = ((sobFrame % 80) + 80) % 80;
+        const intensity = Math.sin(Math.PI * phase / 80) ** 2;
+        rect.x += Math.sin(sobFrame * .58) * rect.width * .005 * intensity;
+        rect.y -= Math.abs(Math.sin(sobFrame * .38)) * rect.height * .009 * intensity;
+    }
     ctx.save();
     ctx.beginPath();
     ctx.rect(x, y, w, h);
@@ -958,6 +992,7 @@ class ADVManager {
         if (images.includes('hir_fortress_rise.webp')) layers.push('hir_fortress_ground.webp', 'hir_fortress_emerge.webp');
         if (images.includes('hir_fortress_blast.webp')) layers.push('hir_fortress_ruins.webp', 'hir_fortress_emerge.webp', 'hir_control_debris.webp');
         if (images.includes('hir_control.webp')) layers.push('hir_control_debris.webp');
+        if (images.includes(advCryMotionKey)) layers.push(...advCryMotionFrames);
         if (images.some(key => Object.hasOwn(advFlightPhoneAnchors, key))) layers.push('hir_flight_phone_prop.webp');
         const sources = [...images, ...layers].flatMap(key => advCustomPose.has(key) ? [key, 'poses/' + key] : [key]);
         return Promise.all([...new Set(sources)].map(name => {
@@ -1391,7 +1426,9 @@ class ADVManager {
         }
 
         if (currentMsg.flightSprite && currentMsg.flightSprite !== 'ice_king.webp') {
-            const flightImg = this.assets[currentMsg.flightSprite];
+            const crying = currentMsg.flightSprite === advCryMotionKey;
+            const flightKey = crying ? advCryFrame(frame, still) : currentMsg.flightSprite;
+            const flightImg = this.assets[flightKey] || this.assets[currentMsg.flightSprite];
             if (advFlightPassEffects.has(currentMsg.effect)) {
                 advDrawFlightPass(ctx, flightImg, gameX, gameY, gameWidth, visualAreaHeight,
                     frame, duration, currentMsg.effect, this.cloudTimer, still,
@@ -1401,7 +1438,8 @@ class ADVManager {
                 const exiting = currentMsg.effect === 'flightExitRight';
                 advDrawFlightActor(ctx, flightImg, gameX, gameY, gameWidth, visualAreaHeight,
                     currentMsg.cloudSprite && !exiting && !entering ? this.cloudTimer : frame,
-                    duration, exiting, still, entering, this.assets['hir_flight_phone_prop.webp'], currentMsg.flightSprite);
+                    duration, exiting, still, entering, this.assets['hir_flight_phone_prop.webp'], currentMsg.flightSprite,
+                    crying ? frame : null);
             }
         }
 

@@ -57,7 +57,7 @@ scenarios.hiragi = (() => {
             { bg: "hir_flight_bg.webp", flightSprite: "hir_flight_angry.webp", speaker: "柊 千華", text: "待ってなさい！\n今すぐ懲らしめてやるんだから！" },
             { bg: "hir_flight_bg.webp", flightSprite: "hir_flight_angry.webp", effect: "flightExitRight", effectFrames: 42, advanceMode: "auto", sound: "hir_whoosh" },
             { bg: "bluesky.webp", cloudSprite: "hir_cloud_wisp.webp", flightSprite: "hir_flight_front_phone.webp", speaker: "柊 千華", text: "そういえば。俊基に無事だって伝えないと" },
-            { bg: "bluesky.webp", cloudSprite: "hir_cloud_wisp.webp", flightSprite: "hir_flight_front_01.webp", speaker: "柊 千華", text: "ま、あとでいっか！" },
+            { bg: "bluesky.webp", cloudSprite: "hir_cloud_wisp.webp", flightSprite: "hir_flight_front_smile.webp", speaker: "柊 千華", text: "ま、あとでいっか！" },
             { bg: "bluesky.webp", cloudSprite: "hir_cloud_wisp.webp", flightSprite: "hir_flight_front_02.webp", speaker: "柊 千華", text: "待ってなさいよ！　犯人め！" },
             { bg: "bluesky.webp", cloudSprite: "hir_cloud_wisp.webp", flightSprite: "hir_flight_front_02.webp", effect: "flightApproach", effectFrames: 38, advanceMode: "auto" },
             { bg: "hir_flight_rear_sky.webp", cloudSprite: "hir_cloud_wisp.webp", cloudReverse: true, flightSprite: "hir_flight_rear.webp", effect: "flightRecede", effectFrames: 84, advanceMode: "auto", sound: "hir_whoosh" }
@@ -72,7 +72,7 @@ scenarios.hiragi = (() => {
                 { bg: control, character: shadow, speaker: '？？？', text: 'げ、撃退はできるんだろうな？' },
                 { bg: control, item: receiver, speaker: 'AI', text: 'もちろんです。\n迎撃を開始します' },
                 { bg: 'hir_harbor_sky.webp', cloudSprite: 'hir_cloud_wisp.webp', cloudPlateStill: true, flightSprite: 'hir_flight_front_00.webp', place: 'Harbor Sky', effect: 'missilePass', effectFrames: 40, advanceMode: 'auto', sound: 'missile_pass', bgm: 'stop' },
-                { bg: 'hir_harbor_sky.webp', cloudSprite: 'hir_cloud_wisp.webp', cloudPlateStill: true, flightSprite: 'hir_flight_front_00.webp', place: 'Harbor Sky', speaker: '柊', text: 'うわっ、ミサイル！？' },
+                { bg: 'hir_harbor_sky.webp', cloudSprite: 'hir_cloud_wisp.webp', cloudPlateStill: true, flightSprite: 'hir_flight_front_pale.webp', place: 'Harbor Sky', speaker: '柊', text: 'うわっ、ミサイル！？' },
                 { bg: 'hir_harbor_sky.webp', cloudSprite: 'hir_cloud_wisp.webp', cloudPlateStill: true, flightSprite: 'hir_flight_front_02.webp', place: 'Harbor Sky', speaker: '柊', text: '・・・どうやら、当たりみたいね。\n行くわよ！' }
             ],
             mid_stg: [
@@ -107,8 +107,8 @@ scenarios.hiragi = (() => {
         2: {
             stgId: 'hiragi_ice',
             pre_stg: [
-                polar('front_02', 'あーもう、北極ルート失敗したぁ', { bgm: 'adv_arctic' }),
-                polar('front_02', '前、見えないじゃない'),
+                polar('front_panic', 'あーもう、北極ルート失敗したぁ', { bgm: 'adv_arctic' }),
+                polar('front_worried', '前、見えないじゃない'),
                 polar('front_00', '', { effect: 'shake', sound: 'ice_rumble', visualFrames: 32, effectFrames: 32, advanceMode: 'auto', bgm: 'stop' }),
                 polar('front_00', 'えっ、何？'),
                 stranger('我が縄張りを横切るのは誰だ？', { bgm: 'dark' }),
@@ -117,14 +117,14 @@ scenarios.hiragi = (() => {
                 stranger('そのまま朽ち、消えるがいい！', { effect: 'shake' }),
                 { bg: 'ice_host.webp', effect: 'flashWhite', sound: 'ice_splash', visualFrames: 90, effectFrames: 24, advanceMode: 'auto' },
                 { bg: 'ice_host.webp', speaker: '柊', text: 'あれ？　なんか逆鱗触れちゃった？' },
-                polar('front_01', '困ったなー。急いでるのに', { bgm: 'stop' })
+                polar('front_worried', '困ったなー。急いでるのに', { bgm: 'stop' })
             ],
             mid_stg: [
                 stranger('眷属を全て倒すか。貴様、何者だ', { bgm: 'dark' }),
                 polar('front_02', '人の名前聞く前に自分が名乗りなさい\n礼儀でしょー？'),
                 stranger('・・・貴様に礼を教えられるいわれなどない'),
-                polar('front_01', 'あっそ。お互い名乗らずいきましょ'),
-                polar('front_01', 'そのほうが後腐れないもの'),
+                polar('front_smug', 'あっそ。お互い名乗らずいきましょ'),
+                polar('front_smug', 'そのほうが後腐れないもの'),
                 stranger('最後まで無礼な・・・思い知れ', { effect: 'shake', bgm: 'stop' })
             ],
             post_stg: [

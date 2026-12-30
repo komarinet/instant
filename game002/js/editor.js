@@ -118,7 +118,10 @@ choices.maskBg = new Set([...backgrounds].filter(key => key !== 'red'));
 choices.character = choices.character2 = choices.character3 = portraits;
 choices.characterPosition3 = choices.characterPosition2;
 addChoices($('bg'), backgrounds, '背景なし', { red: '赤画面', 'hir_flight_rear_sky.webp': '空・正面の消失点' });
+// Also offer unused expressions, so future scripts can select them.
+for (const key of Object.keys(advFrontFlightExpressions)) flightSprites.add(key);
 addChoices($('flightSprite'), flightSprites, '表示しない', {
+    ...advFrontFlightExpressions,
     'hir_flight_angry.webp': '柊・箒で飛行（怒り）',
     'hir_flight_front_00.webp': '柊・正面飛行（気づく）',
     'hir_flight_front_01.webp': '柊・正面飛行（笑顔）',
