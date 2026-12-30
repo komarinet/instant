@@ -89,12 +89,19 @@ window.BriarView=(()=>{
             gl.uniform4f(box,x,y,z,k);gl.uniform4f(motion,time,actor,mix,turn);
             gl.drawArrays(gl.TRIANGLES,0,n);
         }
-        return (s,c,w,h,t,mix)=>{
+        const flight=window.BriarFlight?.build(gl);
+        return (s,c,w,h,t,mix,frame)=>{
             const quality=Math.min(window.devicePixelRatio||1,1.45,Math.sqrt(780000/(w*h)));
             const W=Math.round(w*quality),H=Math.round(h*quality);
             if(layer.width!==W||layer.height!==H){layer.width=W;layer.height=H;gl.viewport(0,0,W,H);}
-            gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniform1f(aspect,w/h);
-            gl.clear(gl.DEPTH_BUFFER_BIT);
+            gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+            if(frame && flight){
+                attrs.forEach(a=>gl.disableVertexAttribArray(a));
+                flight(frame);
+                attrs.forEach(a=>gl.enableVertexAttribArray(a));
+            }
+            gl.useProgram(program);
+            gl.uniform1f(aspect,w/h);
             for(const e of s.enemies){
                 e.rendered=false;
                 if(e.isBoss||e.isHidden||!e.scale||e.deathTimer>=180)continue;
@@ -106,19 +113,23 @@ window.BriarView=(()=>{
         };
     }
     function preload(){
-        return request??=fetch('models/briar.json?v=1').then(r=>{if(!r.ok)throw Error(r.status);return r.json();})
+        const models=request??=fetch('models/briar.json?v=1').then(r=>{if(!r.ok)throw Error(r.status);return r.json();})
             .then(data=>{renderer=build(data)}).catch(e=>{renderer=null;request=null;console.warn('Briar: Blender stills',e)});
+        return Promise.all([models,window.BriarFlight?.preload()]);
     }
     function draw(s,c,w,h,t){
         const mix=clamp((t-1260)/210),assets=s.advManager.assets;
         c.save();
-        BriarBackdrop.scene(c,assets,0,0,w,h,t,false,true);
-        if(mix>0){
-            c.globalAlpha=mix;
-            BriarBackdrop.scene(c,assets,0,0,w,h,t,true,true);
-            c.globalAlpha=1;
-        }
-        if(renderer)renderer(s,c,w,h,t,mix);
+        const frame=window.BriarFlight?.frame(s,t,w/h);
+        if(!frame){
+            BriarBackdrop.scene(c,assets,0,0,w,h,t,false,true);
+            if(mix>0){
+                c.globalAlpha=mix;
+                BriarBackdrop.scene(c,assets,0,0,w,h,t,true,true);
+                c.globalAlpha=1;
+            }
+        }else if(!renderer)BriarFlight.canvas(c,w,h,frame);
+        if(renderer)renderer(s,c,w,h,t,mix,frame);
         else for(const e of s.enemies)e.rendered=false;
         c.restore();
     }

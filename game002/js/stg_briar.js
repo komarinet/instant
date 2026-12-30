@@ -109,7 +109,7 @@
             if(e.isBoss){
                 e.size=Math.min(172,w*.37,h*.21);
                 e.x=w*.5+Math.sin(t*.018)*w*.156;e.y=h*.25+Math.sin(t*.041)*h*.036;
-                e.hitHalfWidth=e.size*.56;e.hitHalfHeight=e.size*.55;e.hpBarY=-e.size*.82-12;
+                e.hitHalfWidth=e.size*.56;e.hitHalfHeight=e.size*.55;e.hpBarY=Math.max(46-e.y,-e.size*.82-12);
                 e.scale=.35+.65*clamp(t/42);e.isEmerging=t<42;return;
             }
             if(e.type==='iris'){
