@@ -7,6 +7,7 @@
         e.moveTimer=-delay;e.side=side;e.scale=0;e.isEmerging=true;s.enemies.push(e);
     }
     function shot(s,e,angle,count,spread,v,color){
+        window.soundManager?.playSE(e.isBoss?'slime_shot':'magic_enemy_shot');
         for(let i=0;i<count;i++){
             const a=angle+(i-(count-1)/2)*spread;
             const b=new Bullet(e.x,e.y,Math.cos(a)*v,Math.sin(a)*v,color);
@@ -25,6 +26,7 @@
         a.x+=Math.max(-4,Math.min(4,(x-a.x)*.047));
         a.y+=(h*.64+Math.sin(t*.041)*12-a.y)*.07;
         if(t%17===0&&target){
+            window.soundManager?.playSE('amelia_shot');
             const angle=Math.atan2(target.y-a.y,target.x-a.x);
             const b=new Bullet(a.x,a.y-12,Math.cos(angle)*9,Math.sin(angle)*9,'#ff9de5');
             b.power=1;b.size=3;s.player.bullets.push(b);
@@ -61,7 +63,7 @@
                 flush(s);s.escort=null;s.splitTime=t;s.isTimeStopped=true;
                 window.startMidStgADV(window.scenarios.hiragi[3].event_adv,()=>{
                     s.isTimeStopped=false;s.player.invincibleTimer=Math.max(s.player.invincibleTimer,85);
-                    window.soundManager?.playBGM('stage_hiragi_briar');
+                    window.soundManager?.playBGM('stage_hiragi_cave');
                 });
                 return;
             }
@@ -90,6 +92,10 @@
         updateEnemy(e,canvas,p){
             const w=canvas.width/(window.devicePixelRatio||1),h=canvas.height/(window.devicePixelRatio||1),t=++e.moveTimer;
             if(t<1)return;
+            if(t===1){
+                const cue={moth:'magic_moth_wing',wasp:'magic_wasp_fly',bat:'magic_bat_swarm',iris:'magic_iris_open',dragon:'slime_dragon_roar'}[e.type];
+                if(cue)window.soundManager?.playSE(cue);
+            }
             e.scale=clamp(t/22);e.isEmerging=t<16;
             if(e.isBoss){
                 e.size=Math.min(172,w*.37,h*.21);
@@ -114,6 +120,7 @@
             if(e.type==='iris'&&[54,95,136].includes(t))shot(s,e,.027*t,11,tau/11,2.32,'#ff5cd9');
             if(e.isBoss){
                 const phase=t%360,angry=e.hp<e.maxHp*.48;
+                if(angry&&!e.rageHeard){e.rageHeard=true;window.soundManager?.playSE('slime_rage');}
                 if(phase<155&&t%24===0)shot(s,e,t*.013,angry?17:13,tau/(angry?17:13),2.14,'#ff5ac1');
                 if(phase>170&&phase<303&&phase%33===0)shot(s,e,aim,angry?7:5,.23,3.44,'#ffae39');
                 if(angry&&phase===324)shot(s,e,aim,3,.39,4,'#ff8bd1');

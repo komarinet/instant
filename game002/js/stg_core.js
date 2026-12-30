@@ -287,6 +287,7 @@ class STGManager {
 
             if (e.isDying) {
                 e.deathTimer++;
+                if (e.deathTimer === 1 && this.stgId === 'hiragi_briar') window.soundManager?.playSE('slime_dragon_break');
                 if (e.deathTimer === 1) this.flashTimer = 15;
                 if (e.deathTimer === 30) this.flashTimer = 15;
                 if (e.deathTimer === 60) { this.flashTimer = 20; this.shakeTimer = 120; }
@@ -294,12 +295,12 @@ class STGManager {
                     if (this.frame % 4 === 0) {
                         const exX = e.x + (Math.random() - 0.5) * e.size * 2.5; const exY = e.y + (Math.random() - 0.5) * e.size * 2.5;
                         this.explosions.push(new Explosion(exX, exY, (e.size * 2) * (Math.random() * 0.5 + 0.5), this.advManager));
-                        if (typeof soundManager !== 'undefined') soundManager.playSE('smallb'); 
+                        if (this.stgId !== 'hiragi_briar' && typeof soundManager !== 'undefined') soundManager.playSE('smallb');
                     }
                 }
                 if (e.deathTimer === 180) {
                     this.explosions.push(new Explosion(e.x, e.y, e.size * 4, this.advManager));
-                    if (typeof soundManager !== 'undefined') soundManager.playSE('smallb'); 
+                    if (this.stgId !== 'hiragi_briar' && typeof soundManager !== 'undefined') soundManager.playSE('smallb');
                 }
                 
                 if (e.deathTimer >= (this.config.bossDefeatFrames ?? 260)) {
@@ -344,7 +345,7 @@ class STGManager {
                             e.isDying = true; e.deathTimer = 0; this.enemyBullets = []; 
                         } else {
                             e.alive = false; this.explosions.push(new Explosion(e.x, e.y, e.size * 2, this.advManager));
-                            if (typeof soundManager !== 'undefined') soundManager.playSE('smallb'); 
+                            if (typeof soundManager !== 'undefined') soundManager.playSE(this.stgId === 'hiragi_briar' ? 'magic_creature_break' : 'smallb');
                             if(Math.random()<0.1) this.items.push(new Item('power', e.x, e.y)); else if(Math.random()<0.15) this.items.push(new Item('recover', e.x, e.y));
                             else if(Math.random()<0.03) this.items.push(new Item('bomb', e.x, e.y)); 
                         }

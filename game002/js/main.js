@@ -1,7 +1,7 @@
 import { GAME_VERSION, combatImages, fighterImages, imagesToPreload3D } from './config.js?v=0130';
 import { soundManager } from './audio.js';
 import * as ui from './ui.js';
-import * as st from './soundtrack.js?v=ha52';
+import * as st from './soundtrack.js?v=briar29';
 import './player_hiragi.js?v=ha52';
 
 window.VER_MAIN = GAME_VERSION;
@@ -305,8 +305,6 @@ function init() {
     resizeCanvas();
 
     soundManager.init();
-    soundManager.bgm.stage_hiragi_briar=soundManager.bgm.stage_hiragi;
-    soundManager.bgm.boss_hiragi_briar=soundManager.bgm.boss_hiragi;
     ui.updatePreview(safeChars, selectedCharId);
     ui.initStageListTexts(selectedCharId);
     soundManager.playBGM('title');

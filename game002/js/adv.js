@@ -1137,7 +1137,7 @@ class ADVManager {
                 if (msg.bgm === 'stop') {
                     window.soundManager.stopBGM();
                 } else {
-                    window.soundManager.playBGM(msg.bgm);
+                    window.soundManager.playBGM(msg.bgm, msg.bgmOffset);
                 }
             }
         }

@@ -116,18 +116,18 @@ export const soundManager = {
         this.bgm['boss_zonbi2'].loop = true;
         this.bgm['boss_zonbi2'].volume = 0.4;
 
-        for (const id of ["adv_hiragi_flight","adv_hiragi_love","stage_hiragi_city","boss_hiragi_city","adv_control","adv_arctic","stage_hiragi_ice","boss_hiragi_ice"]) {
+        for (const id of ["adv_hiragi_flight","adv_hiragi_love","stage_hiragi_city","boss_hiragi_city","adv_control","adv_arctic","stage_hiragi_ice","boss_hiragi_ice","adv_witch_village", "adv_amelia", "stage_hiragi_briar", "stage_hiragi_cave", "boss_hiragi_briar"]) {
             const track = this.bgm[id] = new Audio();
             track.preload = 'none';
             track.src = 'bgm/' + id + '.ogg';
             track.loop = true;
             track.volume = id.startsWith('adv_') && id !== 'adv_hiragi_flight' ? .31 : .4;
         }
-        for (const id of ["airport_ambient","airport_chime","cabin_ambient","cabin_chime","missile_incoming","plane_explosion","plane_burning","magic_rewrite","magic_reverse","broom_flyby","sky_wind","missile_pass","missile_launch","fighter_pass","drone_fly","enemy_gun","control_radio","fortress_rumble","fortress_rise","fortress_engine","fortress_cannon","fortress_charge","fortress_alarm","falling_debris","fortress_explosion","fortress_collapse","blizzard","arctic_wave","ice_rumble","ice_pillar","ice_bird_roar","ice_wing","ice_splash","ice_shot","ice_break","ice_boss_break","hir_magic_shot","hir_magic_power","hir_magic_hit","hir_damage","hir_powerup","hir_time_stop","hir_time_resume","hir_bomb_finish"]) {
+        for (const id of ["airport_ambient","airport_chime","cabin_ambient","cabin_chime","missile_incoming","plane_explosion","plane_burning","magic_rewrite","magic_reverse","broom_flyby","sky_wind","missile_pass","missile_launch","fighter_pass","drone_fly","enemy_gun","control_radio","fortress_rumble","fortress_rise","fortress_engine","fortress_cannon","fortress_charge","fortress_alarm","falling_debris","fortress_explosion","fortress_collapse","blizzard","arctic_wave","ice_rumble","ice_pillar","ice_bird_roar","ice_wing","ice_splash","ice_shot","ice_break","ice_boss_break","hir_magic_shot","hir_magic_power","hir_magic_hit","hir_damage","hir_powerup","hir_time_stop","hir_time_resume","hir_bomb_finish","witch_village_ambient", "church_bell", "broom_land", "queen_rumble", "amelia_scheme", "magic_forest_ambient", "magic_tree_move", "magic_leaf_rush", "magic_moth_wing", "magic_wasp_fly", "magic_creature_break", "amelia_shot", "amelia_hit", "amelia_spin", "magic_cave_ambient", "magic_bat_swarm", "magic_iris_open", "magic_enemy_shot", "slime_bounce", "slime_dragon_roar", "slime_spit", "slime_shot", "slime_rage", "slime_dragon_break"]) {
             const sound = this.se[id] = new Audio();
             sound.preload = 'none';
             sound.src = 'se/' + id + '.ogg';
-            sound.volume = /^(hir_magic|enemy_gun|ice_shot|ice_break)/.test(id) ? .17 : .44;
+            sound.volume = /^(amelia_shot|magic_enemy_shot|magic_creature_break|slime_shot|hir_magic|enemy_gun|ice_shot|ice_break)/.test(id) ? .17 : .44;
         }
 
         for (const [name, volume] of [['hir_tick', 0.45], ['hir_tock', 0.5], ['hir_whoosh', 0.4]]) {
@@ -167,8 +167,10 @@ export const soundManager = {
         }
         this.beds = ids;
     },
-    playBGM: function(id) {
-        this.ambience(({stage_hiragi_ice:['arctic_wave'], boss_hiragi_ice:['arctic_wave'],
+    playBGM: function(id, offset = 0) {
+        this.ambience(({adv_witch_village:['witch_village_ambient'],
+            stage_hiragi_briar:['magic_forest_ambient'], stage_hiragi_cave:['magic_cave_ambient'],
+            boss_hiragi_briar:['magic_cave_ambient'], stage_hiragi_ice:['arctic_wave'], boss_hiragi_ice:['arctic_wave'],
             boss_hiragi_city:['fortress_engine'], adv_arctic:['blizzard']})[id] || []);
         if (this.currentBGM) {
             this.currentBGM.pause();
@@ -176,6 +178,7 @@ export const soundManager = {
         }
         if (this.bgm[id]) {
             this.currentBGM = this.bgm[id];
+            if (offset > 0) this.currentBGM.currentTime = offset;
             this.currentBGM.muted = this.isMuted;
             this.currentBGM.play().catch(e => console.log("BGM play failed:", e));
         }
@@ -193,7 +196,9 @@ export const soundManager = {
     lastFX: {},
     playSE: function(id) {
         if (this.isMuted) return;
-        const wait = ({hir_magic_shot:150,hir_magic_hit:180,hir_magic_power:175,ice_break:180,
+        const wait = ({amelia_shot:190,magic_enemy_shot:230,magic_creature_break:240,
+            magic_bat_swarm:2600,magic_moth_wing:1700,magic_wasp_fly:1900,magic_iris_open:1800,
+            slime_shot:225,hir_magic_shot:150,hir_magic_hit:180,hir_magic_power:175,ice_break:180,
             ice_shot:250,ice_splash:450,ice_pillar:500,enemy_gun:220,missile_launch:350,
             fighter_pass:1100,drone_fly:850})[id];
         const now = performance.now();

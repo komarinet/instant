@@ -34,6 +34,11 @@ const trackList = [
     { id: 'adv_arctic', name: '30. Whiteout', src: 'bgm/adv_arctic.ogg' },
     { id: 'stage_hiragi_ice', name: '31. Crystal Current', src: 'bgm/stage_hiragi_ice.ogg' },
     { id: 'boss_hiragi_ice', name: '32. Crown of Frost', src: 'bgm/boss_hiragi_ice.ogg' },
+    { id: 'adv_witch_village', name: '33. Hidden Village', src: 'bgm/adv_witch_village.ogg' },
+    { id: 'adv_amelia', name: '34. Sweet Poison', src: 'bgm/adv_amelia.ogg' },
+    { id: 'stage_hiragi_briar', name: '35. Enchanted Forest', src: 'bgm/stage_hiragi_briar.ogg' },
+    { id: 'stage_hiragi_cave', name: '36. Forbidden Depths', src: 'bgm/stage_hiragi_cave.ogg' },
+    { id: 'boss_hiragi_briar', name: '37. Gelatinous Tyrant', src: 'bgm/boss_hiragi_briar.ogg' },
 ];
 
 let currentAudio = null;
