@@ -156,6 +156,7 @@ function prepareStage(charId, stageNum) {
     const stage = route?.[stageNum];
     if (!stage) return Promise.resolve();
     return advManager.loadImages([
+        ...(stage.stgId === 'hiragi_briar' ? ['amelia_jiki','briar_wood','briar_cave','briar_bat','briar_moth','briar_iris','briar_wasp','briar_dragon','briar_elder0','briar_crag'].map(k=>k+'.webp') : []),
         'baku01.webp',
         ...(fighterImages[charId] || []),
         ...(combatImages[stage.stgId || 'kagami'] || []),
@@ -206,7 +207,7 @@ window.startGame = async function(stageNum) {
     const coast = selectedCharId === 'hiragi' && stageNum === 1 && typeof THREE !== 'undefined'
         ? import('./hiragi-coast.js?v=0125').then(m => m.preload()).catch(() => null)
         : null;
-    await Promise.all([selectedCharId === 'hiragi' && stageNum === 2 ? window.IceVisuals.preload() : null, prepareStage(selectedCharId, stageNum), prepareBackground(), coast && Promise.race([coast, new Promise(resolve => setTimeout(resolve, 6500))])]);
+    await Promise.all([selectedCharId === 'hiragi' && stageNum === 3 ? Promise.race([window.BriarView.preload(),new Promise(resolve=>setTimeout(resolve,5000))]) : null, selectedCharId === 'hiragi' && stageNum === 2 ? window.IceVisuals.preload() : null, prepareStage(selectedCharId, stageNum), prepareBackground(), coast && Promise.race([coast, new Promise(resolve => setTimeout(resolve, 6500))])]);
     if (request !== stageRequest) return;
     if (selectedCharId === 'hiragi' && !getGlobal('scenarios', {}).hiragi?.[stageNum]?.stgId) {
         gameState = 'UI';
@@ -304,6 +305,8 @@ function init() {
     resizeCanvas();
 
     soundManager.init();
+    soundManager.bgm.stage_hiragi_briar=soundManager.bgm.stage_hiragi;
+    soundManager.bgm.boss_hiragi_briar=soundManager.bgm.boss_hiragi;
     ui.updatePreview(safeChars, selectedCharId);
     ui.initStageListTexts(selectedCharId);
     soundManager.playBGM('title');
@@ -581,7 +584,7 @@ function handleStgPlay() {
 
 function handleStageClearText() {
     const ruins = stgManager?.stgId === 'hiragi_city' && advManager.assets['hir_fortress_ruins.webp'];
-    if (stgManager?.stgId === 'hiragi_ice') {
+    if (['hiragi_ice','hiragi_briar'].includes(stgManager?.stgId)) {
         stgManager.config.drawBackground(stgManager, ctx, canvas.width/dpr, canvas.height/dpr);
     } else if (ruins?.naturalWidth) {
         const w = canvas.width / dpr, h = canvas.height / dpr;
@@ -622,7 +625,7 @@ function handleTransitionFade() {
             const resTitle = document.getElementById('result-title');
             if (resTitle) {
                 resTitle.innerHTML = selectedCharId === 'hiragi'
-                    ? "STAGE 2 CLEAR!<br><span style='font-size:0.5em;color:#fff;'>つづく</span>"
+                    ? "STAGE 3 CLEAR!<br><span style='font-size:0.5em;color:#fff;'>つづく</span>"
                     : "ALL CLEAR!<br><br><span style='font-size:0.5em;color:#fff;'>制作 komarinet<br>thank you for playing</span>";
                 resTitle.style.color = "#00ffff";
             }
@@ -671,13 +674,13 @@ function loop(timestamp) {
             break;
 
         case 'PRE_STG_DIALOGUE':
-            if (stgManager?.introFlightComplete || stgManager?.stgId === 'hiragi_ice') {
+            if (stgManager?.introFlightComplete || ['hiragi_ice','hiragi_briar'].includes(stgManager?.stgId)) {
                 advManager.draw(ctx, canvas, false);
                 break;
             }
             // Other routes retain their existing transparent battle dialogue.
         case 'MID_STG_ADV':
-            if (gameState === 'MID_STG_ADV' && ['hiragi_city', 'hiragi_ice'].includes(stgManager?.stgId)) {
+            if (gameState === 'MID_STG_ADV' && ['hiragi_city', 'hiragi_ice', 'hiragi_briar'].includes(stgManager?.stgId)) {
                 advManager.draw(ctx, canvas, false);
                 break;
             }
@@ -698,7 +701,7 @@ function loop(timestamp) {
             break;
             
         case 'POST_STG_DIALOGUE':
-            if (['hiragi_city', 'hiragi_ice'].includes(stgManager?.stgId)) {
+            if (['hiragi_city', 'hiragi_ice', 'hiragi_briar'].includes(stgManager?.stgId)) {
                 advManager.draw(ctx, canvas, false);
                 break;
             }
@@ -722,7 +725,9 @@ function loop(timestamp) {
 
 window.startMidStgADV = (scenarioData, onComplete) => {
     gameState = 'MID_STG_ADV';
+    if(stgManager?.stgId==='hiragi_briar')document.getElementById('skip-btn')?.classList.remove('hidden');
     advManager.start(scenarioData, () => {
+        if(stgManager?.stgId==='hiragi_briar')document.getElementById('skip-btn')?.classList.add('hidden');
         gameState = 'STG_PLAY';
         if (onComplete) onComplete();
     });

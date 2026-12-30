@@ -26,6 +26,7 @@ const fieldNames = {
     visualFrames: '自動送りの時間', isRight: '本編の左右指定'
 };
 const effectNames = {
+    briarLand:'箒で降り立つ',briarHit:'アメリアに魔法生物が衝突',
     shake: '画面を揺らす', fadeIn: '立ち絵をフェードイン', slideOutLeft: '立ち絵が左へはける',
     whiteout: '白転', blackout: '暗転', fadeFromBlack: '暗転明け',
     flashRed: '赤フラッシュ', flashWhite: '白フラッシュ', pulse: 'ゆっくり点滅', stripeFade: '背景のストライプフェード', magicCutin: '柊・口元アップと魔法光', flightExitRight: '飛行立ち絵が右へ飛び去る', flightApproach: '飛行立ち絵が手前へ急接近', flightRecede: '飛行立ち絵が奥へ飛び去る', missilePass: 'ミサイルが至近を通過', fortressRise: '地割れ・要塞出現', fallingDebris: '瓦礫落下・地響き', fortressBlast: '要塞の爆発', fortressCollapse: '要塞の爆発・崩壊', flightEnterLeft: '飛行立ち絵が左から入る'
@@ -60,7 +61,7 @@ for (const [i, suffix] of advFlightSuffixes.entries()) {
     }
 }
 fieldNames.flightEffectTarget = '飛行演出の対象';
-const choices = { weather: new Set(Object.keys(weatherNames)), bg: null, maskBg: null, character: null, character2: null, flightSprite: flightSprites, cloudSprite: cloudSprites, item: items, effect: new Set(Object.keys(effectNames)),
+const choices = { herbSprite:new Set(['briar_herb.webp']),impactSprite:new Set(['briar_bat.webp']),weather: new Set(Object.keys(weatherNames)), bg: null, maskBg: null, character: null, character2: null, flightSprite: flightSprites, cloudSprite: cloudSprites, item: items, effect: new Set(Object.keys(effectNames)),
     itemPosition: new Set(Object.keys(positions)), characterPosition: new Set(Object.keys(positions)),
     characterPosition2: new Set(Object.keys(positions)), advanceMode: new Set(['auto', 'manual']), bgm: bgms, sound: sounds, se: specialSounds };
 const $ = id => document.getElementById(id);
@@ -121,11 +122,14 @@ const addChoices = (select, keys, empty, names = {}) => {
     for (const key of [...keys].sort()) select.add(new Option(names[key] ? names[key] + ' · ' + key : key, key));
 };
 const portraitNames = {
+    'amelia.webp':'アメリア','amelia_close.webp':'アメリア（会話）','amelia_treat.webp':'アメリア（おいしそう）',
     'hiragi01.webp': '柊 千華', 'igari02.webp': '猪狩 俊基', 'shiina.webp': '椎名 護',
     'urashiina.webp': '裏椎名', 'kagami.webp': '各務 栞', 'jingu.webp': '神宮寺 恒成',
     'godai.webp': 'G・O・D・A・I', 'hir_sokolov.webp': 'ソコロフ',
     'hir_sokolov_shadow.webp': 'ソコロフ（影）'
 };
+portraits.add('amelia.webp');portraits.add('amelia_close.webp');
+for(const key of Object.keys(advAmeliaFlight))flightSprites.add(key);
 choices.bg = backgrounds;
 choices.maskBg = new Set([...backgrounds].filter(key => key !== 'red'));
 choices.character = choices.character2 = choices.character3 = portraits;
@@ -136,6 +140,8 @@ for (const key of Object.keys(advFrontFlightExpressions)) flightSprites.add(key)
 choices.flightSprite2 = choices.flightSprite3 = new Set([...flightSprites].filter(key => key !== 'ice_king.webp'));
 addChoices($('flightSprite'), flightSprites, '表示しない', {
     ...advFrontFlightExpressions,
+    ...Object.fromEntries(Object.entries(advAmeliaFlight).map(([key,label])=>[key,'アメリア・飛行（'+label+'）'])),
+    'amelia_flight.webp':'アメリア・飛行（会話）','amelia_plot.webp':'アメリア・飛行（企み）',
     'hir_flight_angry.webp': '柊・箒で飛行（怒り）',
     'hir_flight_front_00.webp': '柊・正面飛行（気づく）',
     'hir_flight_front_01.webp': '柊・正面飛行（笑顔）',
@@ -171,6 +177,7 @@ const frontFlightLabels = Object.freeze({
         [key, label.match(/（(.+)）$/)?.[1] ?? label])),
     'hir_flight_front_phone.webp': 'スマホを見る'
 });
+const ameliaFlightLabels={...advAmeliaFlight,'amelia_flight.webp':'会話','amelia_plot.webp':'企み・指先'};
 const isFrontFlight = key => Object.hasOwn(frontFlightLabels, key);
 const isFlightSlot = value => /^flight-portrait[23]?$/.test(value);
 const flightSlotValue = suffix => 'flight-portrait' + suffix;
@@ -296,14 +303,18 @@ function showFlightExpressions() {
         $(field).value = cut[field + suffix] ?? '';
         $(field).placeholder = String(Math.round(fallback));
     }
-    $('flight-motion-preview').hidden = key !== advCryMotionKey;
-    if (!grid.childElementCount) {
-        for (const [asset, label] of Object.entries(frontFlightLabels)) {
+    $('flight-motion-preview').hidden = key !== advCryMotionKey && key !== 'amelia_air_05.webp';
+    const amelia=Object.hasOwn(ameliaFlightLabels,key);
+    const family=amelia?'amelia':'hiragi';
+    if (grid.dataset.family!==family) {
+        grid.replaceChildren();grid.dataset.family=family;
+        grid.setAttribute('aria-label',(amelia?'アメリア':'柊')+'の飛行表情');
+        for (const [asset, label] of Object.entries(amelia?ameliaFlightLabels:frontFlightLabels)) {
             const button = document.createElement('button');
             button.type = 'button';
             button.dataset.flight = asset;
             button.setAttribute('aria-label', label);
-            button.title = '柊・正面飛行（' + label + '）';
+            button.title = (amelia?'アメリア':'柊')+'・正面飛行（' + label + '）';
             const thumb = document.createElement('canvas');
             thumb.width = thumb.height = 96;
             const text = document.createElement('span');
@@ -313,7 +324,9 @@ function showFlightExpressions() {
             grid.append(button);
             void thumbnails.loadImages([asset]).then(() => {
                 const img = thumbnails.assets[asset];
-                if (img?.naturalWidth) {
+                if(amelia&&img?.naturalWidth){
+                    thumb.getContext('2d').drawImage(img,img.width*.32,img.height*.103,img.width*.52,img.width*.52,0,0,96,96);
+                } else if (img?.naturalWidth) {
                     thumb.getContext('2d').drawImage(img, img.width * .3857, img.height * .1048,
                         img.width * .3429, img.height * .2286, 0, 0, 96, 96);
                 }
@@ -338,8 +351,8 @@ async function showExpressions(slot, key, index) {
     exitSpeed.disabled = !key || !exit.value;
     if (!key) return;
     const { cols, rows } = advPortraitGrid(key);
-    const count = cols * rows;
-    for (let frame = 0; frame < count; frame++) expression.add(new Option('差分 ' + frame, String(frame)));
+    const count = key==='amelia.webp'?advAmeliaPortraits.length:cols*rows;
+    for (let frame = 0; frame < count; frame++) expression.add(new Option(key==='amelia.webp'?advAmeliaPortraits[frame]:'差分 ' + frame, String(frame)));
     if (index >= count) expression.add(new Option('元の差分 ' + index, String(index)));
     expression.value = String(index);
     const generation = requestId;
@@ -360,16 +373,20 @@ async function showExpressions(slot, key, index) {
         const cropW = Math.min(cellW, Math.round(cellH * 0.58));
         const cropH = Math.max(1, Math.round(cellH * 0.48));
         const scale = Math.min(96 / cropW, 80 / cropH);
-        const x = Math.floor((frame % cols) * image.width / cols) + 1 + (cellW - cropW) / 2;
-        const y = Math.floor(Math.floor(frame / cols) * image.height / rows) + 3;
+        const cell=key==='amelia.webp'&&frame===13?5:frame;
+        const x = Math.floor((cell % cols) * image.width / cols) + 1 + (cellW - cropW) / 2;
+        const y = Math.floor(Math.floor(cell / cols) * image.height / rows) + 3;
         const pose = frame === 0 && thumbnails.assets['poses/' + key];
-        if (pose) {
+        if(key==='amelia.webp'&&frame===12&&thumbnails.assets['amelia_treat.webp']){
+            const treat=thumbnails.assets['amelia_treat.webp'];
+            thumb.getContext('2d').drawImage(treat,treat.width*.13,treat.height*.04,treat.width*.72,treat.width*.60,0,0,96,80);
+        }else if (pose) {
             const height = pose.width * 80 / 96;
             thumb.getContext('2d').drawImage(pose, 0, 0, pose.width, height, 0, 0, 96, 80);
         } else thumb.getContext('2d').drawImage(image, x, y, cropW, cropH,
             (96 - cropW * scale) / 2, (80 - cropH * scale) / 2, cropW * scale, cropH * scale);
         if (flip.checked) thumb.style.transform = 'scaleX(-1)';
-        button.append(thumb, String(frame));
+        button.append(thumb, key==='amelia.webp'?advAmeliaPortraits[frame]:String(frame));
         button.addEventListener('click', () => edit({ ['spriteIndex' + suffix]: frame }));
         grid.append(button);
     }
@@ -516,7 +533,7 @@ async function preview(mode = 'still') {
     }
     const relevant = mode === 'sequence' ? edits.slice(selected) : [edits[selected]];
     const assets = relevant.flatMap(cut => [
-        cut.bg, cut.maskBg, cut.character, cut.character2, cut.character3, cut.item, ...advFlightSuffixes.map(suffix => cut['flightSprite' + suffix]), cut.cloudSprite,
+        cut.bg, cut.maskBg, cut.impactSprite, cut.herbSprite, cut.character, cut.character2, cut.character3, cut.item, ...advFlightSuffixes.map(suffix => cut['flightSprite' + suffix]), cut.cloudSprite,
         cut.flyby && 'hiragi_jiki.webp', (cut.missileTurn || cut.effect === 'missilePass') && 'hir_enemy_missile.webp'
     ]).filter(name => name && name !== 'red');
     const layouts = advDialogueLayouts(edits, playlist.routeId);
@@ -704,7 +721,7 @@ function validateCut(cut, original) {
         } else if (/^spriteIndex[23]?$/.test(key)) {
             const portrait = cut[key.replace('spriteIndex', 'character')];
             const { rows, cols } = advPortraitGrid(portrait);
-            valid = Boolean(portrait) && Number.isInteger(value) && value >= 0 && value < rows * cols;
+            valid = Boolean(portrait) && Number.isInteger(value) && value >= 0 && value < (cut[key.replace('spriteIndex','character')]==='amelia.webp'?advAmeliaPortraits.length:rows*cols);
         } else if (checkFields.includes(key) || key === 'isRight' || /^characterFlip[23]?$/.test(key)) valid = typeof value === 'boolean';
         else valid = ['speaker', 'text', 'place', 'time'].includes(key) && typeof value === 'string';
         if (!valid) throw Error('計画書の「' + (Object.hasOwn(fieldNames, key) ? fieldNames[key] : key) + '」に使えない値があります。');
@@ -914,7 +931,7 @@ function effectExample(effect) {
 async function drawEffectExample(thumb, effect, token) {
     const {cut:source,routeId} = effectExample(effect);
     const cut = {...source,advanceMode:'manual'};
-    const names = [cut.bg,cut.maskBg,cut.character,cut.character2,cut.character3,cut.item,cut.cloudSprite,
+    const names = [cut.bg,cut.maskBg,cut.impactSprite,cut.herbSprite,cut.character,cut.character2,cut.character3,cut.item,cut.cloudSprite,
         ...advFlightSuffixes.map(suffix=>cut['flightSprite'+suffix]),
         cut.flyby&&'hiragi_jiki.webp',(cut.missileTurn||effect==='missilePass')&&'hir_enemy_missile.webp'].filter(name=>name&&name!=='red');
     await thumbnails.loadImages(names);

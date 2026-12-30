@@ -1,7 +1,8 @@
-const VER_ADV = "0.4.70";
+const VER_ADV = "0.4.71";
 
 // Pixels measured on the transparent full-length portraits.
 const advCast = Object.freeze({
+    'amelia.webp': {cm: 161}, 'amelia_treat.webp': {cm: 169}, 'amelia_close.webp': {cm: 169},
     'igari02.webp': { cm: 178, center: 255, crown: 27, foot: 1230 },
     'kagami.webp': { cm: 165, center: 174, crown: 106, foot: 1231 },
     'hiragi01.webp': { cm: 158, center: 320, crown: 263, foot: 2047 },
@@ -44,6 +45,9 @@ function advPixelsPerCm(width, height, zoom = 1.3) {
 }
 
 function advPortraitGrid(key) {
+    if (key === 'amelia.webp') return {cols:4,rows:3};
+    if (key === 'amelia_close.webp') return {cols:2,rows:1};
+    if (key === 'amelia_treat.webp') return {cols:1,rows:1};
     if (key === 'hir_sokolov.webp') return { cols: 2, rows: 1 };
     if (key === 'hir_sokolov_shadow.webp') return { cols: 1, rows: 1 };
     if (key === 'yamata.webp') return { cols: 4, rows: 1 };
@@ -79,7 +83,12 @@ function advFrame(key, index, image, custom) {
     return { img: image, sx, sy, sWidth, sHeight, cm: visible / (1 - (advCrown[base] ?? .08)) * (advFrameScale[id]?.[index] ?? 1) };
 }
 
+const advAmeliaFaces=['通常','企み','笑顔','困り顔','泣き顔','号泣','青ざめ','焦り','照れ','目閉じ','真面目','馬鹿にする'];
+const advAmeliaPortraits=[...advAmeliaFaces,'おいしそう（妖艶）','泣きモーション'];
+const advAmeliaFlight=Object.fromEntries(advAmeliaFaces.map((label,i)=>['amelia_air_'+String(i).padStart(2,'0')+'.webp',label]));
 const advSpeakers = [
+    ['アメリア','','#ff90c9',[]],
+    ['スライムドラゴン','','#73ffd8',[]],
     ['猪狩 俊基', 'いがり としき', '#ff3366', ['猪狩']],
     ['柊 千華', 'ひいらぎ ちか', '#cc33ff', ['柊']],
     ['各務 栞', 'かがみ しおり', '#33ff33', ['各務']],
@@ -106,6 +115,7 @@ function advSpeakerStyle(name) {
 }
 
 const advEffectDurations = Object.freeze({
+    briarLand:65,briarHit:45,
     shake: 30, slideOutLeft: 40, fadeIn: 60, whiteout: 50,
     blackout: 36, fadeFromBlack: 42, flashRed: 20, flashWhite: 20, pulse: 90, stripeFade: 72, magicCutin: 72, flightExitRight: 42, flightApproach: 38, flightRecede: 84, missilePass: 40, fortressRise: 204, fortressBlast: 72, fortressCollapse: 192, fallingDebris: 60, flightEnterLeft: 48
 });
@@ -674,7 +684,7 @@ function advDrawFlightActor(ctx, img, x, y, w, h, frame, duration, exiting, stil
 // around the head until the visible frame is occluded, and the second shot
 // starts equally close from behind before receding toward screen center.
 const advFlightPassEffects = new Set(['flightApproach', 'flightRecede']);
-const advLockedCinematicEffects = new Set(['flightApproach', 'flightRecede', 'flightEnterLeft', 'flightExitRight', 'missilePass', 'fortressRise', 'fortressBlast', 'fortressCollapse']);
+const advLockedCinematicEffects = new Set(['briarLand','briarHit','flightApproach', 'flightRecede', 'flightEnterLeft', 'flightExitRight', 'missilePass', 'fortressRise', 'fortressBlast', 'fortressCollapse']);
 const advAutoBackgroundEffects = new Set(['fortressRise', 'fortressBlast', 'fortressCollapse']);
 
 function advFlightPassBounds(img, x, y, w, h, frame, duration, effect, cloudClock, still, placement = null) {
@@ -970,6 +980,7 @@ function advDialogueLayouts(cuts, route) {
 
 // Compare speaker identity independently of a portrait's slot or its left/right position.
 const advCharacterSpeakers = Object.freeze({
+    amelia:['アメリア'],amelia_close:['アメリア'],amelia_treat:['アメリア'],
     igari02: ['猪狩'], kagami: ['各務'], hiragi01: ['柊'], shiina: ['護'],
     eiji: ['衛二'], tadashige: ['忠重'], jingu: ['神宮寺'], nurse: ['桧山'],
     hir_sokolov: ['ソコロフ'], cap: ['ジョン・サクラダ'], monban: ['門番'],
@@ -1016,6 +1027,8 @@ class ADVManager {
         // The fortress shot is a layered illustration. Include its animation
         // plates for the game as well as the scenario editor's preview.
         const layers = [];
+        if(images.includes('amelia.webp'))layers.push('amelia_treat.webp');
+        if(images.includes('amelia_air_05.webp'))layers.push('amelia_air_04.webp');
         if (images.includes('hir_fortress_rise.webp')) layers.push('hir_fortress_ground.webp', 'hir_fortress_emerge.webp');
         if (images.includes('hir_fortress_blast.webp')) layers.push('hir_fortress_ruins.webp', 'hir_fortress_emerge.webp', 'hir_control_debris.webp');
         if (images.includes('hir_control.webp')) layers.push('hir_control_debris.webp');
@@ -1402,10 +1415,13 @@ class ADVManager {
         ctx.clip();
         charsToDraw.forEach(cData => {
             if (!cData.key) return;
-            const sheet = this.assets[cData.key];
+            const treat=cData.key==='amelia.webp' && cData.spIndex===12;
+            const sob=cData.key==='amelia.webp' && cData.spIndex===13;
+            const portraitKey=treat?'amelia_treat.webp':cData.key;
+            const sheet = this.assets[portraitKey];
             if (sheet?.naturalWidth) {
                 const { img: charImg, sx, sy, sWidth, sHeight, cm } = advFrame(
-                    cData.key, cData.spIndex || 0, sheet, this.assets['poses/' + cData.key]);
+                    portraitKey, treat?0:sob?(!still&&frame%78<38?4:5):cData.spIndex || 0, sheet, this.assets['poses/' + portraitKey]);
                 const drawHeight = density * cm * advPortraitPercent(cData.key) / 100;
                 const drawWidth = sWidth * drawHeight / sHeight;
                 const drawX = gameX + anchors[column[cData.position]] * gameWidth - drawWidth / 2;
@@ -1423,7 +1439,7 @@ class ADVManager {
                     }
                 }
                 const x = drawX + shakeX + (cData.listening ? 0 : slideX) + exitX;
-                const y = gameY + visualAreaHeight - drawHeight + 1 + shakeY;
+                const y = gameY + visualAreaHeight - drawHeight + 1 + shakeY - (sob&&!still?Math.abs(Math.sin(frame*.38))*2:0);
                 ctx.save();
                 ctx.imageSmoothingEnabled = true;
                 ctx.imageSmoothingQuality = 'high';
@@ -1461,11 +1477,21 @@ class ADVManager {
         }
         for (const actor of flyingActors) {
             const crying = actor.key === advCryMotionKey;
-            const flightKey = crying ? advCryFrame(frame, still) : actor.key;
+            const ameliaSobs=actor.key==='amelia_air_05.webp'&&!still;
+            const flightKey = crying ? advCryFrame(frame, still) : ameliaSobs&&frame%78<38?'amelia_air_04.webp':actor.key;
             const flightImg = this.assets[flightKey] || this.assets[actor.key];
             if (!flightImg?.naturalWidth) continue;
             const placement = advFlightPlacement(currentMsg, actor.suffix, flightImg.width / flightImg.height, gameWidth, visualAreaHeight);
             const effect = actor.suffix === targetSuffix ? currentMsg.effect : null;
+            if(effect==='briarLand'){
+                const u=still?1:Math.min(1,frame/Math.max(1,duration-1)),ease=1-(1-u)**2;
+                placement.x=-48+78*ease;placement.y=14+48*ease;placement.scale=72;
+            }
+            if(currentMsg.effect==='briarHit'&&actor.suffix==='2'){
+                const u=still?.58:progress;
+                placement.x+=Math.max(0,u-.55)*26;
+                placement.y+=Math.max(0,u-.55)*56;
+            }
             if (advFlightPassEffects.has(effect)) {
                 advDrawFlightPass(ctx, flightImg, gameX, gameY, gameWidth, visualAreaHeight,
                     frame, duration, effect, this.cloudTimer, still,
@@ -1476,10 +1502,29 @@ class ADVManager {
                 advDrawFlightActor(ctx, flightImg, gameX, gameY, gameWidth, visualAreaHeight,
                     currentMsg.cloudSprite && !exiting && !entering ? this.cloudTimer : frame,
                     duration, exiting, still, entering, this.assets['hir_flight_phone_prop.webp'], actor.key,
-                    crying ? frame : null, placement);
+                    crying||ameliaSobs ? frame : null, placement);
             }
         }
 
+        if(currentMsg.effect==='briarHit'||currentMsg.herbSprite){
+            const collision=currentMsg.effect==='briarHit';
+            const img=this.assets[collision?(currentMsg.impactSprite||'briar_bat.webp'):currentMsg.herbSprite];
+            const u=still?.58:progress;
+            const cx=gameX+gameWidth*(collision?1.18-.77*u:.50);
+            const cy=gameY+visualAreaHeight*(collision?.04+.65*u:.57);
+            const r=Math.min(gameWidth,visualAreaHeight)*(collision?.15:.082);
+            ctx.save();ctx.beginPath();ctx.rect(gameX,gameY,gameWidth,visualAreaHeight);ctx.clip();
+            if(img?.naturalWidth){
+                if(!collision){ctx.shadowBlur=10;ctx.shadowColor='#99ffde';ctx.globalAlpha=.84;}
+                ctx.drawImage(img,cx-r,cy-r,2*r,2*r);
+            }
+            if(collision&&u>.49&&u<.73){
+                ctx.globalAlpha=Math.sin((u-.49)*Math.PI/.24);ctx.fillStyle='#fff8bc';ctx.beginPath();
+                for(let i=0;i<20;i++){const a=i*Math.PI/10,k=i%2?r*.36:r*1.3;ctx.lineTo(cx+Math.cos(a)*k,cy+Math.sin(a)*k);}
+                ctx.fill();
+            }
+            ctx.restore();
+        }
         if (currentMsg.bg?.startsWith('ice_') || window.IceVisuals.weatherType(currentMsg) !== 'none') {
             window.IceVisuals.dialogue(ctx, currentMsg, this.assets, gameX, gameY,
                 gameWidth, visualAreaHeight, still ? 0 : performance.now()/16.667);
@@ -1666,7 +1711,7 @@ class ADVManager {
                     effect ? duration * (flashBack ? 2 : 1) : 0,
                     currentMsg.maskBg ? currentMsg.maskDelay ?? (effect === 'stripeFade' ? 72 : 90) : 0,
                     currentMsg.flyby ? 40 : 0, currentMsg.missileTurn ? 85 : 0) + (currentMsg.delay ?? 0);
-                if ((advAutoBackgroundEffects.has(effect) || currentMsg.bg === 'ice_host.webp') && currentMsg.advanceMode === 'auto' && !this.holdCut &&
+                if ((advAutoBackgroundEffects.has(effect) || currentMsg.bg === 'briar_swarm.webp' || currentMsg.bg === 'ice_host.webp') && currentMsg.advanceMode === 'auto' && !this.holdCut &&
                     this.visualTimer >= (currentMsg.bg === 'ice_host.webp' ? currentMsg.visualFrames : advEffectFrames(currentMsg)) + (currentMsg.delay ?? 0)) {
                     this.next();
                 } else if (this.autoPlay && currentMsg.advanceMode !== 'manual' && frame >= end

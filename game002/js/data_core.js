@@ -23,7 +23,7 @@ const characters = [
         color: '#ff33ff',
         desc: "時間を操る魔女\nWeapon: 直進する炎の魔法弾\nPower Up: 射線と弾速が上昇\nTarget Close: 左右にうねる紫の貫通炎\nBomb: タイムストップ",
         // 柊ルートの実装済みステージ
-        stages: ['hiragi_city', 'hiragi_ice']
+        stages: ['hiragi_city', 'hiragi_ice', 'hiragi_briar']
     },
     {
         id: 'kagami',
