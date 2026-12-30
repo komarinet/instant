@@ -160,7 +160,7 @@ area('bright key',(-4,-5,7),490,(.76,.94,1),3.0)
 area('emerald rim',(4,2,5),1350,(.32,1,.7),2.7)
 area('violet bounce',(3,-4,-3),160,(.43,.48,1),3.0)
 sc.world=bpy.data.worlds.new('Cave reflection');sc.world.use_nodes=True;sc.world.node_tree.nodes.get('Background').inputs[0].default_value=(.14,.23,.24,1);sc.world.node_tree.nodes.get('Background').inputs[1].default_value=.32
-sc.render.engine='CYCLES';sc.cycles.samples=32;sc.cycles.use_denoising=True;sc.cycles.max_bounces=4
+sc.render.engine='CYCLES';sc.cycles.samples=40;sc.cycles.use_denoising=False;sc.cycles.max_bounces=4
 sc.render.film_transparent=True;sc.render.image_settings.file_format='PNG';sc.render.image_settings.color_mode='RGBA'
 sc.render.resolution_x=480;sc.render.resolution_y=480;sc.render.resolution_percentage=100
 sc.view_settings.view_transform='AgX';sc.view_settings.exposure=.20
