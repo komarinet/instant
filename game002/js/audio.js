@@ -126,7 +126,8 @@ export const soundManager = {
         for (const id of ["airport_ambient","airport_chime","cabin_ambient","cabin_chime","missile_incoming","plane_explosion","plane_burning","magic_rewrite","magic_reverse","broom_flyby","sky_wind","missile_pass","missile_launch","fighter_pass","drone_fly","enemy_gun","control_radio","fortress_rumble","fortress_rise","fortress_engine","fortress_cannon","fortress_charge","fortress_alarm","falling_debris","fortress_explosion","fortress_collapse","blizzard","arctic_wave","ice_rumble","ice_pillar","ice_bird_roar","ice_wing","ice_splash","ice_shot","ice_break","ice_boss_break","hir_magic_shot","hir_magic_power","hir_magic_hit","hir_damage","hir_powerup","hir_time_stop","hir_time_resume","hir_bomb_finish","witch_village_ambient", "church_bell", "broom_land", "queen_rumble", "amelia_scheme", "magic_forest_ambient", "magic_tree_move", "magic_leaf_rush", "magic_moth_wing", "magic_wasp_fly", "magic_creature_break", "amelia_shot", "amelia_hit", "amelia_spin", "magic_cave_ambient", "magic_bat_swarm", "magic_iris_open", "magic_enemy_shot", "slime_bounce", "slime_dragon_roar", "slime_spit", "slime_shot", "slime_rage", "slime_dragon_break"]) {
             const sound = this.se[id] = new Audio();
             sound.preload = 'none';
-            sound.src = 'se/' + id + '.ogg';
+            const revision = ['magic_rewrite', 'magic_reverse'].includes(id) ? '?v=solemn1' : '';
+            sound.src = 'se/' + id + '.ogg' + revision;
             sound.volume = /^(amelia_shot|magic_enemy_shot|magic_creature_break|slime_shot|hir_magic|enemy_gun|ice_shot|ice_break)/.test(id) ? .17 : .44;
         }
 
